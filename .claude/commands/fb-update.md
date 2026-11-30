@@ -1,7 +1,7 @@
 ---
 description: MFH 주간 Facebook 게시 추천 생성·저장 (pull → 분석 → push)
 argument-hint: [--days 7]
-allowed-tools: Bash, Read, Write
+allowed-tools: Bash, Read, Write, Skill, ToolSearch, mcp__644e1734-d543-457e-9528-03a4b482f18b
 ---
 
 이번 주 앱 데이터(최근 7일 일지·사진캡션·인사이트)를 분석해 **Facebook 게시안 2~3개(문구+추천사진+해시태그)** 를 만들어 Supabase(weekly_fb)에 저장한다. 분석 주체는 Claude Code(구독·종량제 0). 사진은 이미 생성된 캡션만 활용한다(비전 재분석·추가 비용 0).
@@ -13,6 +13,12 @@ allowed-tools: Bash, Read, Write
 1. **작업지시서 받기** — 다음을 실행한다:
    `npx tsx scripts/fb-pull.ts $ARGUMENTS`
    인자가 없으면 기본 최근 7일. stderr 의 한 줄 요약은 무시하고, **stdout 전체가 작업지시서**다.
+
+1-1. **Social Media Skills 점검(필수 · 2026-11-29~)** — 게시안·릴스를 구상하기 전에 Social Media Skills 플러그인의 스킬을 Skill 도구로 불러 그 기준으로 구상하고, 쓴 뒤 한 번 더 점검한다.
+   - 구상: `social-media-skills:facebook-strategy`(주제·형식 선택) · `social-media-skills:storytelling-and-narrative`(이야기 줄거리) · `social-media-skills:reels-script`(릴스 구성).
+   - 작성 후 점검: `social-media-skills:caption-writer`(첫 문장·길이·맺음) · `social-media-skills:hashtag-strategy`(한·스 짝 해시태그) · `social-media-skills:platform-specs-and-validation`(FB·IG 규격·글자 수·영상 길이).
+   - **우선순위**: 플러그인 조언과 MFH 지침이 부딪히면 `docs/MFH-WRITING-GUIDE.md` · `docs/MFH-REEL-GUIDE.md` 와 아래 가드레일이 항상 이긴다 — 낚시성 훅·과장·감탄·모금 유도·지어낸 장면·수치 부풀리기는 받아들이지 않는다. 플러그인이 권하는 자동 게시·예약 도구(WoopSocial 등)는 쓰지 않는다.
+   - 점검에서 고친 점은 각 게시안 `rationale` 끝에 "SNS 점검: …" 한 구절로 남긴다.
 
 2. **분석·작성** — 작업지시서를 **그대로 충실히 따라** 게시안 2~3개를 작성한다. 글쓰기 기조는 **`docs/MFH-WRITING-GUIDE.md`** 를 먼저 읽고 따른다(게시 문구 = 한국어 → ― → 스페인어 → 한·스 짝 해시태그). 가드레일을 **절대 위반하지 않는다**:
    - 온두라스 정치는 정당·인물 거명 없이 항상 중립.
@@ -36,11 +42,19 @@ allowed-tools: Bash, Read, Write
    `npx tsx scripts/make-reel.ts`
    → `media/out/reel-<week_start>.mp4` (약 45초 · 음악 없음 · 클립 현장음 포함). 우진이 폰으로 받아 FB/IG 앱에서 음원을 골라 게시한다.
 
-6. **보고** — push·make-reel 출력(주차·게시안 수·추천사진 수·릴스 길이)을 한국어로 1~2줄 요약한다.
+5-1. **Canva 협업(필수 · 2026-11-29~)** — Canva 커넥터(MCP 도구, 필요하면 ToolSearch 로 "canva" 검색해 불러온다)로 이번 주 대표 게시안의 **시각물 초안**을 Canva 에 만들어 우진이 Canva 에서 이어서 다듬을 수 있게 한다.
+   - 만들 것: 대표 게시안 1건의 피드 카드(또는 릴스 표지) 초안 1개. 제목은 `MFH FB <week_start> <주제>`. 문구는 확정한 게시안·릴스 표지 제목을 **그대로** 넣는다(새 문구를 지어내지 않는다).
+   - 사진은 작업지시서 [사진 목록]의 그 주제 사진만 쓴다. 로고는 컬러 로고 기본.
+   - 만든 뒤 내보내기·썸네일로 **한글 오탈자·로고 깨짐을 원고와 대조**한다(Canva 생성물은 한글이 자주 깨진다). 고칠 수 없으면 그 사실을 보고에 적는다.
+   - 한계: Canva 는 영상 업로드를 받지 않으므로 릴스 mp4 는 계속 `make-reel` 로 만든다. Canva 에서는 **초안 생성까지만** — 공유·게시·내보낸 파일 외부 전송은 하지 않는다.
+   - Canva 가 연결·인증되지 않았으면 이 단계는 건너뛰고, 보고에 "Canva 미연결 — /mcp 인증 필요"라고 적는다(나머지 절차는 그대로 끝낸다).
+   - Canva 디자인 링크는 그 게시안 `rationale` 과 보고에 적는다.
+
+6. **보고** — push·make-reel 출력(주차·게시안 수·추천사진 수·릴스 길이)과 **Social Media Skills 점검에서 고친 점 · Canva 초안 링크(또는 건너뛴 이유)** 를 한국어로 2~3줄 요약한다.
 
 ## 주의
 
 - 저장 귀속 user_id 는 `.env.local` 의 `MFH_USER_ID`. 누락 시 push 가 안내 후 멈춘다.
 - 같은 주(week_start) 재실행은 **덮어쓰기**(주차당 1행). 표시는 앱 `/facebook` 전용 페이지(멤버 읽기).
-- **WebSearch 를 쓰지 않는다**(외부 뉴스 불필요 = 비용 0). 게시 자체는 추천만 — 우진이 보고 직접 올린다.
+- **WebSearch 를 쓰지 않는다**(외부 뉴스 불필요 = 비용 0). Social Media Skills 스킬이 트렌드·경쟁 계정 검색을 권해도 하지 않는다. 게시 자체는 추천만 — 우진이 보고 직접 올린다.
 - Cowork(아이폰 원격)에서 `/fb-update` 수동 호출, 또는 주간 자동 루틴에 등록(둘 다 같은 스킬).
