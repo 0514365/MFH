@@ -213,6 +213,7 @@ letter-templates/issues/<YYYY-MM>/
               → 공유 링크 = `https://mfh-snowy.vercel.app/letters/view/<letter.id>` (upload-letter-og 출력 · 공개 페이지 "모바일로 보기")
               → **공유 메시지(Claude)**: assembler 가 `issues/<월>/share-message.txt` 작성 ▶ 우진 확정 ▶ 우진이 카톡·Facebook 에 직접 게시 (★2610~ · 아래 형식)
 8. 팀장       → 릴스 대본을 장면·사진·자막 표로 제시(`issues/<월>/video/shorts-result.json`)   ▶ 대본 승인 (승인 전 렌더 금지)
+              → **디자인 시안: 그 호 사진 분위기에 맞춰 Canva 시안 2~3안**(`docs/MFH-REEL-GUIDE.md` §7 · 2026-11-30~)   ▶ 디자인 선택
 9. 팀장       → 렌더(`scripts/make-reel.ts`) · 표지 이미지 추출 · 프레임 점검   ▶ 시안 확정
               → 게시 문구 `issues/<월>/video/reel-post.txt` 작성   ▶ 문구 승인
 10. 우진      → 인스타그램 게시(팀장이 한 단계씩 안내 · 아래 원칙 8)   ▶ 호 완료

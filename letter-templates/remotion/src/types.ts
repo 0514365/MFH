@@ -1,4 +1,4 @@
-// MFH-REMOTION-TYPES-V4 · V4: fit 'letterbox'(가로 사진·영상 원본 비율 + 위 제목·아래 자막) · make-reel.ts 가 넘기는 장면 JSON 계약. 자산 경로는 --public-dir 기준 상대경로(staticFile).
+// MFH-REMOTION-TYPES-V5 · V5: theme 'light'(밝은 미니멀) · V4: fit 'letterbox'(가로 사진·영상 원본 비율 + 위 제목·아래 자막) · make-reel.ts 가 넘기는 장면 JSON 계약. 자산 경로는 --public-dir 기준 상대경로(staticFile).
 export const FPS = 30
 export const W = 1080
 export const H = 1920
@@ -16,9 +16,11 @@ export type Scene =
   // audio / audio_src / audio_start: 현장음 볼륨·원본 파일·시작점 — build-video.py --mux 가 읽는다(Remotion 은 무시)
   // motion·zoom·focus: 클립 줌/좌우 이동 — zoom=최대 배율(예 1.4), focus=확대 중심(CSS transform-origin, 얼굴 위치 예 '45% 35%')
   | { kind: 'clip'; dur: number; clip: string; start?: number; motion?: Motion; zoom?: number; focus?: string; audio?: number; audio_src?: string; audio_start?: number; label?: string; caption: string; fit?: 'letterbox' }
-  | { kind: 'end'; dur: number; end_line: string; logo: string; title?: string; hide_url?: boolean }
+  | { kind: 'end'; dur: number; end_line: string; logo: string; title?: string; hide_url?: boolean; qr?: string }
 
-export type ReelProps = { scenes: Scene[]; variant?: Variant }
+export type Theme = 'light' | 'cream'
+
+export type ReelProps = { scenes: Scene[]; variant?: Variant; theme?: Theme }
 
 export const frames = (sec: number) => Math.round(sec * FPS)
 
@@ -27,4 +29,5 @@ export const totalFrames = (scenes: Scene[]) =>
 
 export const colors = {
   maroon: '#6A2323', red: '#D34D4D', sand: '#F7F5F0', charcoal: '#2D2A26', blush: '#F2B8B8',
+  navy: '#1F2A44', brand: '#661F20',
 }
