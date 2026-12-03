@@ -144,7 +144,7 @@ export function mapCsvRows(text: string, options: AcctOptions): MappedResult {
 
     const itemName = get('item').trim()
     // '사역비/주유' 처럼 대분류를 앞에 붙이면 그 대분류의 항목. 이름만 쓰면 생활비 → 첫 일치 순.
-    const m = /^(사역비|생활비)\/(.+)$/.exec(itemName)
+    const m = /^(사역비|생활비|사업)\/(.+)$/.exec(itemName)
     const cands = gubun
       ? options.items[gubun].filter((i) => (m ? i.category === m[1] && i.name === m[2].trim() : i.name === itemName))
       : []

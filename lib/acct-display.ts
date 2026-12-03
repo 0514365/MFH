@@ -93,6 +93,7 @@ export function itemPastels(items: { id: string; category?: string | null }[]): 
 const CATEGORY_BLOCK: Record<string, number> = {
   생활비: 1,
   사역비: 5,
+  사업: 3,
   생활: 7,
   사역: 2,
   차량: 1,

@@ -10,7 +10,7 @@ import type { AcctOption, AcctOptions } from '@/lib/accounting-types'
 import { editItem, toggleItem, saveItemOrder } from './actions'
 
 type G = '수입' | '지출'
-const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사역', '차량', '생활', '운영/행정']
+const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사업', '사역', '차량', '생활', '운영/행정']
 const CUSTOM = '__custom__'
 const ctl =
   'h-8 rounded-xl bg-b27-card px-2 text-[13px] text-b27-ink outline-none transition focus:ring-2 focus:ring-b27-ink/15'

@@ -31,7 +31,7 @@ type Gubun = '수입' | '지출'
 const CUR_ORDER: Cur[] = ['HNL', 'USD', 'KRW']
 const CUR_SIGN: Record<Cur, string> = { HNL: 'L', USD: '$', KRW: '₩' }
 const DEFAULT_RATE: Record<Cur, number> = { KRW: 1400, USD: 1, HNL: 26.5 }
-const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사역', '차량', '생활', '운영/행정']
+const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사업', '사역', '차량', '생활', '운영/행정']
 
 const todayLocal = () => {
   const d = new Date()

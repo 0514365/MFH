@@ -80,7 +80,7 @@ const gubunBtn = (on: boolean, g: string) =>
 // 통화별 기본환율(1 USD당 현지통화) — 공시 환율이 없을 때·2026-08 이전 거래 수정 때만 쓰는 대체값.
 const DEFAULT_RATE: Record<'KRW' | 'USD' | 'HNL', string> = { KRW: '1400', USD: '1', HNL: '26.5' }
 // 항목 드롭다운 대분류 그룹 순서 — 항목(acct_items)의 `category` 기준.
-const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사역', '차량', '생활', '운영/행정']
+const CAT_ORDER = ['후원', '헌금', '기타수입', '사역비', '생활비', '사업', '사역', '차량', '생활', '운영/행정']
 function groupByCategory(items: AcctOption[]): [string, AcctOption[]][] {
   const map = new Map<string, AcctOption[]>()
   for (const it of items) {

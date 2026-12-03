@@ -439,7 +439,7 @@ export function Sheet({
 }
 
 // 항목 시트 — 대분류 알약(지출 대분류… · 수입) + 블록 3열 다중선택(탭 = 즉시 반영, ✓ + 남색 안쪽 테두리, 숨긴 항목 흐림). 빠른 기록 ③과 같은 격자.
-const CAT_ORDER = ['생활비', '사역비', '사역', '차량', '생활', '운영/행정']
+const CAT_ORDER = ['생활비', '사역비', '사업', '사역', '차량', '생활', '운영/행정']
 export function ItemSheet({
   options,
   colors,
