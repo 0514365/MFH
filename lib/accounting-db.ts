@@ -1,3 +1,4 @@
+// MFH-ACCOUNTING-DB-V17 — biz(사업 구분, patch123) 읽기·쓰기·통합 수정
 // MFH-ACCOUNTING-DB-V16 — settles_inout_id(선지급 ↔ 회수, patch121) 읽기·쓰기 · getPrepayRows(미수금 계좌가 끼는 이체만)
 // MFH-ACCOUNTING-DB-V15 — 계좌 옵션에 kind(미수금 계좌 식별, patch120)
 // MFH-ACCOUNTING-DB-V14 — 카드 청구 주기 cycle(확정 청구·이용 중, cycle_end_day + due_day, patch118)
@@ -19,6 +20,7 @@
 // RLS(멤버 부부) 하에서 쿠키 세션 클라이언트로 접근. 실패 시 read 는 null, write 는 {ok:false,error}.
 import { createClient } from './supabase-server'
 import { latestFxRates } from './fx'
+import { BIZ_CATEGORY } from './accounting-types'
 import type {
   AcctOption,
   AcctOptions,
@@ -299,7 +301,7 @@ export async function getRecentInout(limit?: number): Promise<InoutRow[] | null>
 }
 
 const INOUT_COLS =
-  'id, gubun, date, name, vendor, currency, principal, rate, amount_usd, item_id, account_id, to_account_id, supporter_id, created_at, receipt_path, to_principal, settles_inout_id'
+  'id, gubun, date, name, vendor, biz, currency, principal, rate, amount_usd, item_id, account_id, to_account_id, supporter_id, created_at, receipt_path, to_principal, settles_inout_id'
 
 // 미수금 계좌가 끼는 이체(선지급·회수)만 — 자산 탭 미회수 목록용(patch121). 미수금 계좌가 없으면 [].
 export async function getPrepayRows(): Promise<InoutRow[]> {
@@ -322,6 +324,7 @@ type InoutDbRow = {
   date: string | null
   name: string | null
   vendor: string | null
+  biz?: string | null
   currency: string | null
   principal: unknown
   rate: unknown
@@ -342,6 +345,7 @@ function mapInoutRow(r: InoutDbRow): InoutRow {
       date: r.date,
       name: r.name,
       vendor: r.vendor ?? null,
+      biz: r.biz ?? null,
       currency: r.currency,
       principal: num(r.principal),
       rate: num(r.rate),
@@ -380,6 +384,7 @@ function toRow(p: InoutInput) {
     settles_inout_id: transfer ? (p.settlesInoutId ?? null) : null,
     supporter_id: noItem ? null : (p.supporterId ?? null),
     ...(p.receiptPath !== undefined ? { receipt_path: p.receiptPath } : {}),
+    ...(p.biz !== undefined ? { biz: noItem ? null : p.biz?.trim() || null } : {}),
   }
 }
 
@@ -472,6 +477,7 @@ function patchToRow(patch: InoutPatch): Record<string, string | null> | null {
   if (patch.date) row.date = patch.date
   if (patch.name != null) row.name = patch.name.trim()
   if (patch.vendor != null) row.vendor = patch.vendor.trim() || null
+  if (patch.biz !== undefined) row.biz = patch.biz.trim() || null
   if (patch.supporterId !== undefined) row.supporter_id = patch.supporterId || null
   return Object.keys(row).length ? row : null
 }
@@ -493,6 +499,11 @@ export async function patchInoutFieldsBulk(
   const principal = patch.principal != null && patch.principal > 0 ? patch.principal : null
   if (!row && !rate && !principal) return { ok: false, done: 0, error: '변경할 값을 하나 이상 입력하세요' }
   const sb = await createClient()
+  // 항목을 사업 밖 대분류로 바꾸면 사업 구분(biz, patch123)을 비운다(사업 항목으로 바꿀 때는 그대로 — 입력 폼에서 고른다).
+  if (row && patch.itemId && patch.biz === undefined) {
+    const { data: it } = await sb.from('acct_items').select('category').eq('id', patch.itemId).maybeSingle()
+    if (it && it.category !== BIZ_CATEGORY) row.biz = null
+  }
   // 원금 변경(목록 인라인 수정) — 수입·지출·같은 통화 이체만. 금액(USD) = 원금 ÷ 저장된 환율(2026-09 이후는 트리거가 다시 정함).
   if (principal) {
     const { data, error } = await sb.from('acct_inout').select('id, gubun, currency, rate, to_principal').in('id', ids)

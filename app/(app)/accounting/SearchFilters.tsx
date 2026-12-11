@@ -53,11 +53,11 @@ export function useToday(): string | null {
   return today
 }
 
-// 검색어 매칭 — 내용·구매처·항목명 부분 일치, 숫자만이면 원금·USD 금액 숫자 포함도.
+// 검색어 매칭 — 내용·구매처·항목명·사업 구분(patch123) 부분 일치, 숫자만이면 원금·USD 금액 숫자 포함도.
 export function matchText(r: InoutRow, term: string, itemName: string): boolean {
   const t = term.trim().toLowerCase()
   if (!t) return true
-  if ([r.name, r.vendor, itemName].some((s) => s && s.toLowerCase().includes(t))) return true
+  if ([r.name, r.vendor, r.biz, itemName].some((s) => s && s.toLowerCase().includes(t))) return true
   const digits = t.replace(/[,\s]/g, '')
   if (!/^\d+(\.\d+)?$/.test(digits)) return false
   return [r.principal, r.amountUsd]

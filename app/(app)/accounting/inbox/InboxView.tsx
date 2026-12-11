@@ -1,4 +1,5 @@
 'use client'
+// MFH-CARD-INBOX-VIEW-V13 — 사업 구분(biz, patch123): 대분류 「사업」 항목이면 펼친 행에 「사업」 콤보(승인 필수)
 // MFH-CARD-INBOX-VIEW-V12 — 2027 5-④: 선택 체크박스 마룬 → 남색(accent-[#2B3160]).
 // MFH-CARD-INBOX-VIEW-V11 — 2027 토큰 승격: 「새 상점」 면 리터럴 → b27-wait-soft
 // MFH-CARD-INBOX-VIEW-V10 — 실기 피드백(접힌 행): 1건 = 1행(구매처 · 시각/카드 · 추천 항목 칩(블록 색) · 금액), 행 탭 = 그 행만 펼쳐 항목·계좌·구매처·내용 수정 + 승인/무시
@@ -18,7 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { requestBadgeRefresh } from '@/lib/badge'
-import { activeOnly, entryAccounts, receivableAccount, type AcctOption, type AcctOptions, type InboxRow } from '@/lib/accounting-types'
+import { BIZ_LIST, isBizItem, activeOnly, entryAccounts, receivableAccount, type AcctOption, type AcctOptions, type InboxRow } from '@/lib/accounting-types'
 import { itemPastels } from '@/lib/acct-display'
 import { blockHalo } from '@/lib/palette'
 import { approveInbox, ignoreInbox } from './actions'
@@ -56,7 +57,7 @@ function fmtWhen(iso: string): string {
   return `${date} ${time}`
 }
 
-type Draft = { itemId: string; name: string; vendor: string; accountId: string }
+type Draft = { itemId: string; name: string; vendor: string; accountId: string; biz?: string }
 type SortKey = 'date' | 'merchant' | 'amount'
 
 function ItemSelect({
@@ -217,6 +218,7 @@ export default function InboxView({
         if (!row) continue
         const cur = next[id] ?? initDraft(row)
         next[id] = {
+          ...cur,
           itemId: bulk.itemId || cur.itemId,
           name: bulk.name.trim() ? bulk.name : cur.name,
           vendor: bulk.vendor.trim() ? bulk.vendor : cur.vendor,
@@ -229,6 +231,7 @@ export default function InboxView({
   }
 
   // prepay = 선지급(patch120): 항목 없이 이체(지불계좌 → 미수금)로 저장. 지불계좌는 필수.
+  const needsBiz = (itemId: string) => isBizItem(options.items['지출'].find((i) => i.id === itemId))
   async function approve(ids: string[], prepay = false) {
     if (!ids.length) return
     const targets = rows.filter((r) => ids.includes(r.id))
@@ -241,6 +244,12 @@ export default function InboxView({
       setMsg(`항목이 비어 있는 ${missing.length}건은 승인할 수 없습니다 — 항목을 지정하세요`)
       return
     }
+    // 사업 항목(patch123)은 어느 사업인지 골라야 승인한다.
+    const noBiz = prepay ? [] : targets.filter((r) => needsBiz(draftOf(r).itemId) && !draftOf(r).biz)
+    if (noBiz.length) {
+      setMsg(`사업 항목 ${noBiz.length}건은 행을 펼쳐 사업(쿠키 · 한글강좌 · 문화수업)을 고르세요`)
+      return
+    }
     if (targets.some((r) => !(rateOf(r) > 0))) {
       setMsg('환율을 입력하세요')
       return
@@ -250,7 +259,7 @@ export default function InboxView({
     const res = await approveInbox(
       targets.map((r) => {
         const d = draftOf(r)
-        return { id: r.id, itemId: d.itemId, name: d.name, vendor: d.vendor, accountId: d.accountId || null, rate: rateOf(r), prepay }
+        return { id: r.id, itemId: d.itemId, name: d.name, vendor: d.vendor, accountId: d.accountId || null, rate: rateOf(r), prepay, biz: needsBiz(d.itemId) ? d.biz || null : null }
       }),
     )
     setBusy(null)
@@ -476,6 +485,16 @@ export default function InboxView({
                           </option>
                         ))}
                       </select>
+                      {needsBiz(d.itemId) && (
+                        <select value={d.biz ?? ''} onChange={(e) => setDraft(r.id, { biz: e.target.value })} className={`${panelInput} col-span-2 ${!d.biz ? 'ring-1 ring-b27-wait' : ''}`} aria-label="사업">
+                          <option value="">사업 선택</option>
+                          {BIZ_LIST.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input value={d.vendor} onChange={(e) => setDraft(r.id, { vendor: e.target.value })} placeholder={`구매처 · ${r.merchant}`} className={panelInput} aria-label="구매처" />
                       <input value={d.name} onChange={(e) => setDraft(r.id, { name: e.target.value })} placeholder="내용 · 예: 식료품" className={panelInput} aria-label="내용" />
                     </div>

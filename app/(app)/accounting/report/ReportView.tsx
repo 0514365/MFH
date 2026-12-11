@@ -1,4 +1,5 @@
 'use client'
+// MFH-ACCOUNTING-REPORT-V16 — 사업별(biz, patch123): 대분류 「사업」 거래를 사업마다 수입 · 지출 · 남은 돈으로(지출/수입 토글과 무관, 전체 보기에서만)
 // MFH-ACCOUNTING-REPORT-V15 — 2027 토큰 승격: 결제수단·종류·후원자 틴트 리터럴 → brand2027 tint·soft·incomeBar
 // MFH-ACCOUNTING-REPORT-V14 — 실기 피드백(밋밋함, A안): 요약 = 연회색 면 · 추이 막대 종류 색 · 구성/결제수단/후원자 = 알약 제목 · 범례 옆줄 · 결제수단 3칸 · L/$ 는 모바일 헤더 행(HeaderCurToggle)
 // MFH-ACCOUNTING-REPORT-V13 — 실기 피드백 2차(블록 → 원형): 블록 지도·연간 12개월 격자 제거 → 도넛(PastelDonut 2027) + 범례(이름 · 금액 · %, 탭 = 드릴다운/내역)
@@ -20,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AccountBalance, FxInfo, AcctOptions, InoutRow } from '@/lib/accounting-types'
+import { BIZ_CATEGORY, BIZ_LIST } from '@/lib/accounting-types'
 import { PASTEL_NEUTRAL, fmtShow, hnlRateOf, itemPastels, pastelAt, pastelOf, toShow, useShowCur, type ShowCur } from '@/lib/acct-display'
 import { brand2027 } from '@/lib/palette'
 import { CurToggle, HeaderMonthNav, HeaderPortal } from '../AccountingTitle'
@@ -221,6 +223,30 @@ export default function ReportView({
   }, [recent, key, prevKey, kind, showCur, hnlRate, itemInfo, cardIds, supporterName])
 
   // 추이 — 월 모드: 그해 1~12월 · 연간 모드: 연도별
+  // 사업별(patch123) — 그 기간의 대분류 「사업」 수입·지출을 사업 구분으로 묶는다. 사업이 비어 있으면 「미지정」.
+  const bizRows = useMemo(() => {
+    if (!key) return []
+    const m = new Map<string, { biz: string; inc: number; exp: number; count: number }>()
+    for (const r of recent) {
+      if (!inKey(r, key) || (r.gubun !== '수입' && r.gubun !== '지출')) continue
+      const info = r.itemId ? itemInfo.get(r.itemId) : undefined
+      if (info?.category !== BIZ_CATEGORY && !r.biz) continue
+      const k = r.biz || '미지정'
+      const g = m.get(k) ?? { biz: k, inc: 0, exp: 0, count: 0 }
+      if (r.gubun === '수입') g.inc += amt(r)
+      else g.exp += amt(r)
+      g.count += 1
+      m.set(k, g)
+    }
+    const order = (b: string) => {
+      const i = (BIZ_LIST as readonly string[]).indexOf(b)
+      return i < 0 ? 99 : i
+    }
+    return [...m.values()].sort((a, b) => order(a.biz) - order(b.biz))
+    // amt 는 showCur·hnlRate 에 의존
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recent, key, showCur, hnlRate, itemInfo])
+
   const trend = useMemo<TrendBucket[]>(() => {
     if (!key) return []
     const add = (b: { income: number; expense: number }, r: InoutRow) => {
@@ -462,6 +488,40 @@ export default function ReportView({
             <span className="text-b27-ink">{fmt(supporterRows.reduce((s, r) => s + r.sum, 0))}</span>
           </div>
           <BarList rows={supporterRows} fmt={fmt} onGo={(href) => router.push(href)} />
+        </section>
+      )}
+
+      {/* 사업별(patch123) — 사업마다 수입 · 지출 · 남은 돈. 지출/수입 토글과 무관, 전체 보기에서만. 탭 = 그 사업 거래 검색 */}
+      {!dg && bizRows.length > 0 && (
+        <section className="px-1">
+          <div className="mb-2">
+            <span className="inline-flex items-center rounded-full bg-b27-card px-2.5 py-1 font-num text-[12px] text-b27-ink">사업별</span>
+          </div>
+          <div className="overflow-hidden rounded-xl bg-b27-card font-num text-[13px]">
+            <div className="grid grid-cols-[1.2fr_1fr_1fr_1fr] gap-2 px-3 py-2 text-[11px] text-b27-muted">
+              <span>사업</span>
+              <span className="text-right">수입</span>
+              <span className="text-right">지출</span>
+              <span className="text-right">남은 돈</span>
+            </div>
+            {bizRows.map((b) => (
+              <button
+                key={b.biz}
+                type="button"
+                disabled={b.biz === '미지정'}
+                onClick={() => router.push(`/accounting/search?q=${encodeURIComponent(b.biz)}`)}
+                className="grid w-full grid-cols-[1.2fr_1fr_1fr_1fr] gap-2 border-t border-b27-line px-3 py-2 text-left text-b27-ink transition active:opacity-70"
+              >
+                <span className="truncate">{b.biz}</span>
+                <span className="truncate text-right text-b27-income">{fmt(b.inc)}</span>
+                <span className="truncate text-right text-b27-expense">{fmt(b.exp)}</span>
+                <span className="truncate text-right font-medium">{fmt(b.inc - b.exp)}</span>
+              </button>
+            ))}
+          </div>
+          {bizRows.some((b) => b.biz === '미지정') && (
+            <p className="mt-1.5 px-1 text-[11px] text-b27-muted">「미지정」은 사업 칸이 비어 있는 사업 거래입니다 — 거래를 열어 사업을 고르세요.</p>
+          )}
         </section>
       )}
     </div>

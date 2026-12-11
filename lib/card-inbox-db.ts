@@ -1,3 +1,4 @@
+// MFH-CARD-INBOX-DB-V6 — 승인 시 사업 구분(biz, patch123) 저장
 // MFH-CARD-INBOX-DB-V5 — 선지급 승인(prepay, patch120): 지출 대신 이체(지불계좌 → 미수금 계좌), 항목·상점 학습 없음
 // MFH-CARD-INBOX-DB-V4 — 자동 승인(patch110): 최근 자동 승인 목록 · 되돌리기 · 상점 사전 목록 · 자동 토글
 // MFH-CARD-INBOX-DB-V3 — 구매처 표시명 학습 · 추천 실시간(사전 우선)
@@ -144,6 +145,7 @@ export async function approveInboxItem(uid: string, p: InboxApproveInput): Promi
       item_id: p.itemId,
       name,
       vendor, // 구매처(어디서) — 수정했으면 수정값, 아니면 문자 상점명
+      biz: p.biz?.trim() || null, // 사업 구분(대분류 「사업」 항목만)
       currency: row.currency,
       principal,
       rate,

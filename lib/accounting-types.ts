@@ -1,3 +1,4 @@
+// MFH-ACCOUNTING-TYPES-V8 — 사업 구분 biz(patch123): BIZ_LIST · BIZ_CATEGORY · bizOfItem(수입 항목 이름 → 사업 추천)
 // MFH-ACCOUNTING-TYPES-V7 — 선지급 ↔ 회수 연결(settlesInoutId, patch121) · summarizePrepayments(건별 회수 상태·남은 금액)
 // MFH-ACCOUNTING-TYPES-V6 — AcctOption.kind(계좌 유형) · 미수금 계좌 헬퍼(isReceivable·entryAccounts·receivableAccount, patch120)
 // MFH-ACCOUNTING-TYPES-V5 — AccountBalance.upcoming(미래 날짜 거래 예정액, 잔액 미포함)
@@ -13,6 +14,16 @@ export type Gubun = '수입' | '지출' | '이체' | '조정'
 // 이체 = 출금계좌(accountId) → 입금계좌(toAccountId), 항목 없음, 집계 제외.
 // 조정 = 잔액 조정(patch108): 계좌 1개, 항목 없음, 금액 부호 있음(+ 늘림/− 줄임), 집계 제외·잔액만 반영.
 export type InoutSource = 'manual' | 'csv' | 'sms' | 'notion'
+
+// 사업 구분(patch123) — 항목의 대분류가 「사업」인 거래에만 붙는다. 그 외 거래는 null.
+// 목록을 늘릴 때는 여기만 고친다(DB 는 값 제한 없음). 지출 항목은 용도별(재료구매 등)이라 사업을 따로 고른다.
+export const BIZ_CATEGORY = '사업'
+export const BIZ_LIST = ['쿠키', '한글강좌', '문화수업'] as const
+export type Biz = (typeof BIZ_LIST)[number]
+export const isBizItem = (it: { category?: string | null } | null | undefined): boolean => it?.category === BIZ_CATEGORY
+// 수입 항목 이름만으로 사업이 정해지는 경우의 추천값(쿠키 판매 → 쿠키). 없으면 ''.
+export const bizOfItemName = (name: string | null | undefined): string =>
+  !name ? '' : name.includes('쿠키') ? '쿠키' : name.includes('한글') ? '한글강좌' : name.includes('문화') ? '문화수업' : ''
 
 // active=false = 숨긴 항목(acct_items.is_active=false) — 이름 매핑엔 쓰고 입력 콤보에선 제외(activeOnly).
 // kind = 계좌 유형(acct_accounts.kind: 현금 · 신용카드 · 미수금). 항목 옵션에는 없음.
@@ -79,6 +90,7 @@ export type InoutInput = {
   itemId: string // 항목 id(이체는 '')
   name: string // 적요(무엇을)
   vendor?: string | null // 구매처(어디서) — 카드 승인은 문자 상점명
+  biz?: string | null // 사업 구분(patch123) — 대분류 「사업」 항목만. undefined = 건드리지 않음 · null = 비움
   currency: Currency
   principal: number // 원금(현지통화)
   rate: number // 환율(1 USD당 현지통화)
@@ -98,6 +110,7 @@ export type InoutRow = {
   date: string | null
   name: string | null
   vendor: string | null
+  biz: string | null // 사업 구분(patch123)
   currency: string | null
   principal: number | null
   rate: number | null
@@ -189,6 +202,7 @@ export type InoutPatch = {
   date?: string // YYYY-MM-DD
   name?: string // 적요
   vendor?: string // 구매처
+  biz?: string | '' // 사업 구분 — '' = 해제
   rate?: number // 환율(1 USD 당 현지통화) → amount_usd = principal ÷ rate
   supporterId?: string | '' // '' = 해제
   principal?: number // 원금(그 거래 통화) — 수입·지출·같은 통화 이체만. 금액(USD)은 저장된 환율로 재계산(2026-09 이후는 DB 트리거)
@@ -236,6 +250,7 @@ export type InboxApproveInput = {
   accountId: string | null
   rate: number
   prepay?: boolean // 선지급(patch120): 지출 대신 이체(지불계좌 → 미수금 계좌)로 저장, 항목·상점 학습 없음
+  biz?: string | null // 사업 구분(patch123) — 대분류 「사업」 항목만
 }
 
 // 카드 자동 승인(patch110) — 승인대기 화면 "자동 승인(최근 N일)" 목록 행.

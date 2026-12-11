@@ -101,6 +101,7 @@ export async function bulkPatchInout(
     !!patch.date ||
     patch.name != null ||
     patch.vendor != null ||
+    patch.biz !== undefined ||
     patch.supporterId !== undefined ||
     (patch.rate != null && patch.rate > 0) ||
     (patch.principal != null && patch.principal > 0)

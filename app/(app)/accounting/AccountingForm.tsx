@@ -1,4 +1,5 @@
 'use client'
+// MFH-ACCOUNTING-FORM-V18 — 사업 구분(biz, patch123): 항목의 대분류가 「사업」이면 항목 옆에 「사업」 콤보(필수) · 수입 항목 이름으로 추천
 // MFH-ACCOUNTING-FORM-V17 — 선지급에도 구매처 입력(어디서 대신 결제했는지) — 일반 이체·회수·조정은 그대로 없음
 // MFH-ACCOUNTING-FORM-V16 — 회수할 선지급 표 = 전체 폭(구분·날짜·내용 줄과 통화·금액 줄 사이): 체크 · 날짜 · 내용 · 남은 금액, 모두 선택/해제
 // MFH-ACCOUNTING-FORM-V15 — 회수 다중 선택(체크 목록): 금액 = 선택 남은 금액 합계 · 저장 시 선지급마다 회수 행 자동 분할(오래된 순 FIFO 배분, bulkCreateInout). 수정은 단일 연결
@@ -23,7 +24,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { activeOnly, entryAccounts, isReceivable, openPrepayments, receivableAccount, summarizePrepayments, PREPAY_STATUS_LABEL, type AcctOption, type AcctOptions, type FxInfo, type InoutRow } from '@/lib/accounting-types'
+import { BIZ_LIST, bizOfItemName, isBizItem, activeOnly, entryAccounts, isReceivable, openPrepayments, receivableAccount, summarizePrepayments, PREPAY_STATUS_LABEL, type AcctOption, type AcctOptions, type FxInfo, type InoutRow } from '@/lib/accounting-types'
 import { bulkCreateInout, saveInout, updateInout } from './actions'
 import ItemAddButton from './ItemAddButton'
 import ItemManageButton from './ItemManageButton'
@@ -142,6 +143,7 @@ export default function AccountingForm({
   const [itemId, setItemId] = useState('')
   const [name, setName] = useState('')
   const [vendor, setVendor] = useState('')
+  const [biz, setBiz] = useState('') // 사업 구분(patch123) — 대분류 「사업」 항목만
   const [currency, setCurrency] = useState<'KRW' | 'USD' | 'HNL'>('KRW')
   const [principal, setPrincipal] = useState('')
   const [rate, setRate] = useState(DEFAULT_RATE.KRW)
@@ -170,6 +172,17 @@ export default function AccountingForm({
     if (gubun !== '수입' || !itemId) return false
     return options.items['수입'].find((i) => i.id === itemId)?.category === '후원'
   }, [gubun, itemId, options])
+  // 사업 구분 — 항목의 대분류가 「사업」일 때만 고른다. 항목을 바꾸면 수입 항목 이름으로 추천하고, 사업 항목이 아니면 비운다.
+  const bizItem = useMemo(() => {
+    if (gubun !== '수입' && gubun !== '지출') return null
+    const it = options.items[gubun].find((i) => i.id === itemId)
+    return isBizItem(it) ? it! : null
+  }, [gubun, itemId, options])
+  const isBiz = !!bizItem
+  useEffect(() => {
+    if (!bizItem) setBiz((b) => (b ? '' : b))
+    else setBiz((b) => b || bizOfItemName(bizItem.name))
+  }, [bizItem])
   const usd = currency === 'USD'
   // 환율 기준(2026-09~): 수입·지출·조정은 공시·마감 환율 자동(입력 없음). 그 이전 거래 수정은 예전처럼 환율 입력.
   const legacy = date < '2026-09-01'
@@ -299,6 +312,7 @@ export default function AccountingForm({
     setItemId(r.itemId ?? '')
     setName(r.name ?? '')
     setVendor(r.vendor ?? '')
+    setBiz(r.biz ?? '')
     setCurrency(r.currency === 'USD' || r.currency === 'HNL' ? r.currency : 'KRW')
     setPrincipal(r.principal != null ? String(r.principal) : '')
     setToPrincipal(r.toPrincipal != null ? String(r.toPrincipal) : '')
@@ -370,6 +384,7 @@ export default function AccountingForm({
   async function onSave() {
     setErr('')
     if (!noItem && !itemId) return setErr('항목을 선택하세요')
+    if (isBiz && !biz) return setErr('사업을 선택하세요')
     if (isPrepay && !accountId) return setErr('지불계좌를 선택하세요')
     if (isCollect && !toAccountId) return setErr('입금계좌를 선택하세요')
     if (isTransfer && (!accountId || !toAccountId)) return setErr('출금계좌와 입금계좌를 선택하세요')
@@ -384,6 +399,7 @@ export default function AccountingForm({
       itemId: noItem ? '' : itemId,
       name: name.trim(),
       vendor: hasVendor ? vendor.trim() || null : null,
+      biz: isBiz ? biz : null,
       currency,
       principal: Number(principal),
       rate: crossFx && crossRate && fromCur !== 'USD' ? crossRate.rate : effRate, // 최종값은 DB 트리거가 결정
@@ -543,6 +559,22 @@ export default function AccountingForm({
               ))}
             </select>
           </div>
+          )}
+
+          {/* 사업 구분(patch123) — 대분류 「사업」 항목만 */}
+          {isBiz && (
+            <div className="@2xl:w-[104px] @2xl:shrink-0">
+              <label className={labelCls}>사업</label>
+              <select value={biz} onChange={(e) => setBiz(e.target.value)} className={inp}>
+                <option value="">선택</option>
+                {(BIZ_LIST as readonly string[]).includes(biz) || !biz ? null : <option value={biz}>{biz}</option>}
+                {BIZ_LIST.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
           {/* 이름 (후원금이면 후원자 콤보 + 자유입력) */}
@@ -857,6 +889,7 @@ export default function AccountingForm({
                           : r.itemId
                             ? (nameOf.get(r.itemId) ?? '')
                             : ''}
+                        {r.biz ? <span className="text-b27-muted"> · {r.biz}</span> : ''}
                         {r.name ? <span className="text-b27-muted"> · {r.name}</span> : ''}
                         {r.vendor ? <span className="text-b27-muted"> · {r.vendor}</span> : ''}
                       </span>

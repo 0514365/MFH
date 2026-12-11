@@ -1,4 +1,5 @@
 'use client'
+// MFH-QUICK-ENTRY-V11 — 사업 구분(biz, patch123): 대분류 「사업」 항목을 고르면 내역 아래에 사업 알약(필수)
 // MFH-QUICK-ENTRY-V10 — 2027 토큰 승격: 지출/수입 면 리터럴 → b27-expense-soft / b27-income-soft
 // MFH-QUICK-ENTRY-V9 — 2027 실기 피드백: ③ 블록 탭 = 선택(남색 안쪽 테두리) · 내역+구매처 2행 오른쪽 「저장」 버튼(통합 높이)으로 저장(즉시 저장 폐지 — 내역 못 쓰고 넘어가는 실수 방지)
 //   · ① 이체/조정/상세 입력 글자 15px·500·남색
@@ -17,10 +18,10 @@
 //   ② 결제수단: 계좌 알약 버튼 — 입력 통화와 같은 계좌 먼저, 나머지는 흐리게
 //   ③ 항목: 금액 · 내역 입력 · (지출은 대분류 탭) 항목 아이콘 그리드(5열, 달력·통계와 같은 색) · 메모(구매처). 아이콘 탭 = 즉시 저장 → 달력(선택일)
 //   환율·USD 환산은 AccountingForm 과 같은 규칙(공시 환율 잠정, 최종은 DB 트리거 patch116). 2026-09 이전 날짜는 상세 입력으로 안내.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { activeOnly, entryAccounts, type AcctOption, type AcctOptions, type FxInfo, type InoutInput } from '@/lib/accounting-types'
+import { BIZ_LIST, bizOfItemName, isBizItem, activeOnly, entryAccounts, type AcctOption, type AcctOptions, type FxInfo, type InoutInput } from '@/lib/accounting-types'
 import { itemPastels, useShowCur } from '@/lib/acct-display'
 import { blockHalo } from '@/lib/palette'
 import { saveInout } from './actions'
@@ -87,6 +88,7 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
   const [accountId, setAccountId] = useState('')
   const [name, setName] = useState('')
   const [vendor, setVendor] = useState('')
+  const [biz, setBiz] = useState('') // 사업 구분(patch123)
   const [catTab, setCatTab] = useState<string | null>(null)
   const [itemId, setItemId] = useState('') // ③ 선택한 항목(블록 탭 = 선택, 저장 버튼 = 저장)
   const [saving, setSaving] = useState(false)
@@ -191,10 +193,21 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
   const itemColor = useMemo(() => itemPastels([...options.items['수입'], ...options.items['지출']]), [options])
   const categories = groups.map(([c]) => c).filter((c) => c !== '기타')
 
+  // ---- 사업 구분 — 대분류 「사업」 항목만. 수입 항목 이름으로 추천 ----
+  const bizItem = useMemo(() => {
+    const it = options.items[gubun].find((i) => i.id === itemId)
+    return isBizItem(it) ? it! : null
+  }, [options, gubun, itemId])
+  useEffect(() => {
+    if (!bizItem) setBiz((b) => (b ? '' : b))
+    else setBiz((b) => b || bizOfItemName(bizItem.name))
+  }, [bizItem])
+
   // ---- 저장 ----
   async function save() {
     if (saving) return
     if (!itemId) return setErr('항목을 선택하세요')
+    if (bizItem && !biz) return setErr('사업을 선택하세요')
     const rate = cur === 'USD' ? 1 : (fx.find((f) => f.currency === cur)?.rate ?? DEFAULT_RATE[cur])
     const payload: InoutInput = {
       gubun,
@@ -202,6 +215,7 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
       itemId,
       name: name.trim(),
       vendor: vendor.trim() || null,
+      biz: bizItem ? biz : null,
       currency: cur,
       principal: amount,
       rate,
@@ -426,6 +440,26 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
               {saving ? '…' : '저장'}
             </button>
           </div>
+
+          {bizItem && (
+            <div className="mx-6 mt-4 flex items-center gap-2">
+              <span className="font-num text-[12px] text-b27-muted">사업</span>
+              {BIZ_LIST.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => {
+                    setErr('')
+                    setBiz(b)
+                  }}
+                  aria-pressed={biz === b}
+                  className={`h-9 rounded-full px-4 text-[14px] font-medium transition ${biz === b ? 'bg-b27-ink text-white' : 'bg-b27-card text-b27-ink'}`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+          )}
 
           {useTabs && (
             <div className="mx-6 mt-4 flex rounded-full bg-b27-card p-[3px]">

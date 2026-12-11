@@ -308,7 +308,7 @@ export default function SearchView({
             const color = (counted && r.itemId ? itemColor.get(r.itemId) : undefined)?.fill ?? PASTEL_NEUTRAL.fill
             const label = it?.name ?? r.gubun ?? '—'
             const main = r.name || r.vendor || label
-            const sub = [label !== main ? label : '', r.name && r.vendor ? r.vendor : ''].filter(Boolean).join(' · ')
+            const sub = [label !== main ? label : '', r.biz ?? '', r.name && r.vendor ? r.vendor : ''].filter(Boolean).join(' · ')
             const isCard = r.gubun === '지출' && !!r.accountId && cardIds.has(r.accountId)
             const a = amt(r)
             return (

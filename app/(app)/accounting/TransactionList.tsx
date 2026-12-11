@@ -1,4 +1,5 @@
 'use client'
+// MFH-ACCOUNTING-TXLIST-V27 — 사업 구분(biz, patch123) 표시: 데스크탑 항목 칸 대분류 옆 · 모바일 둘째 줄
 // MFH-ACCOUNTING-TXLIST-V26 — 필터 면 압축: 넓은 화면 2열 격자 · 기간 범위는 칩 옆(「전체 기간」 줄 제거) · 검색창 옆 「모두 해제 N」(목록 머리줄 「필터 초기화」 대체)
 // MFH-ACCOUNTING-TXLIST-V25 — 「카드 · 미상환」 필터 칩(unpaidCardRows: 최근 결제부터 카드 잔액만큼) · ?unpaid=1 딥링크 · 필터 기억 포함
 // MFH-ACCOUNTING-TXLIST-V24 — 데스크탑 표 셀 인라인 수정: 날짜·항목·내용·구매처·금액 칸 클릭 → 그 자리 입력(Enter·칸 밖 = 저장, Esc = 취소, Tab = 옆 칸). 그 외 칸 클릭 = 세부 화면
@@ -998,6 +999,7 @@ export default function TransactionList({
                             {r.itemId && catOf.get(r.itemId) && (
                               <div className="whitespace-nowrap text-[10px] font-medium leading-tight text-b27-muted">
                                 {catOf.get(r.itemId)}
+                                {r.biz ? ` · ${r.biz}` : ''}
                               </div>
                             )}
                             <div className={showCur ? 'leading-snug' : r.itemId ? 'whitespace-nowrap' : 'line-clamp-2 leading-snug'}>
@@ -1174,6 +1176,7 @@ export default function TransactionList({
                                 </div>
                                 <div className="mt-0.5 truncate font-num text-[11px] text-b27-muted">
                                   {(r.date ?? '').slice(5).replace('-', '/')}
+                                  {r.biz ? ` · ${r.biz}` : ''}
                                   {r.vendor ? ` · ${r.vendor}` : ''}
                                   {r.gubun !== '이체' && r.accountId ? ` · ${nameOf.get(r.accountId) ?? ''}` : ''}
                                   {r.itemId && catOf.get(r.itemId) && (
