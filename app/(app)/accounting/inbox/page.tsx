@@ -1,3 +1,4 @@
+// MFH-CARD-INBOX-PAGE-V5 — 사업 기록 승인대기(BizInboxSection, patch124) 맨 위 — patch124 전이거나 건이 없으면 숨김
 // MFH-CARD-INBOX-PAGE-V4 — 환율 기본값 = 공시 환율(getFxInfo, 없으면 마지막 승인값). 최종 환산은 DB 트리거(patch116)
 // MFH-CARD-INBOX-PAGE-V3 — 카드 자동 승인(AutoApprovedSection: 최근 7일 + 상점 사전) — patch110 전이면 숨김
 // MFH-CARD-INBOX-PAGE-V2 — 반복 기록 승인대기(RecurringDueSection) 상단 배치
@@ -9,11 +10,13 @@ import InboxView from './InboxView'
 import RecurringDueSection from './RecurringDueSection'
 import AutoApprovedSection from './AutoApprovedSection'
 import { getRecurringDue, listRecurringRules } from '@/lib/recurring-db'
+import { getBizInbox } from '@/lib/biz-inbox-db'
+import BizInboxSection from './BizInboxSection'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AccountingInboxPage() {
-  const [options, rows, lastRate, dues, rules, autoRows, merchantRules, fx] = await Promise.all([
+  const [options, rows, lastRate, dues, rules, autoRows, merchantRules, fx, biz] = await Promise.all([
     getAcctOptions(),
     getInboxPending(),
     getLastSmsRate(),
@@ -22,6 +25,7 @@ export default async function AccountingInboxPage() {
     getAutoApproved(7),
     listMerchantRules(),
     getFxInfo(),
+    getBizInbox(),
   ])
   const hnl = fx.find((f) => f.currency === 'HNL')
   const krw = fx.find((f) => f.currency === 'KRW')
@@ -36,6 +40,7 @@ export default async function AccountingInboxPage() {
 
   return (
     <>
+      {biz && <BizInboxSection data={biz} options={options} rateHnl={hnl?.rate ?? lastRate} rateKrw={krw?.rate ?? 1400} />}
       <RecurringDueSection dues={dues ?? []} rules={rules ?? []} options={options} />
       {autoRows && merchantRules && <AutoApprovedSection rows={autoRows} rules={merchantRules} options={options} />}
       <InboxView rows={rows} options={options} defaultRate={hnl?.rate ?? lastRate} defaultRateKrw={krw?.rate ?? 1400} fxDate={hnl?.date ?? null} />

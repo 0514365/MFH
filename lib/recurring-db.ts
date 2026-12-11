@@ -2,6 +2,7 @@
 // 반복 기록(patch109) 데이터 계층 — 규칙(acct_recurring) · 승인대기(acct_recurring_due). 서버 전용(쿠키 세션, RLS 멤버).
 //   · 승인대기 행은 scripts/recurring-due.ts(예약 작업)가 만들고, 여기서는 조회·승인(장부 저장)·건너뜀·규칙 CRUD 만.
 //   · 승인 = 규칙 구분대로 acct_inout 1건 insert(수입/지출/이체) → due.status=approved + inout_id.
+import { getBizInboxCount } from './biz-inbox-db'
 import { createClient } from './supabase-server'
 import type { ActionResult, Currency } from './accounting-types'
 
@@ -92,7 +93,8 @@ export async function getRecurringDue(): Promise<RecurringDue[] | null> {
 export async function getRecurringDueCount(): Promise<number> {
   const sb = await createClient()
   const { count } = await sb.from('acct_recurring_due').select('id', { count: 'exact', head: true }).eq('status', 'pending')
-  return count ?? 0
+  // 사업 기록 승인대기(biz_inbox, patch124)도 같은 뱃지·배너에 합산한다 — 표가 없으면 0.
+  return (count ?? 0) + (await getBizInboxCount())
 }
 
 export type RecurringApproveInput = { id: string; date: string; principal: number; rate: number; name?: string }

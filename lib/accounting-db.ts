@@ -1,3 +1,4 @@
+// MFH-ACCOUNTING-DB-V18 — 통합 수정으로 사업 종류(biz) 일괄 변경: 대분류 「사업」 항목 거래에만 적용
 // MFH-ACCOUNTING-DB-V17 — biz(사업 구분, patch123) 읽기·쓰기·통합 수정
 // MFH-ACCOUNTING-DB-V16 — settles_inout_id(선지급 ↔ 회수, patch121) 읽기·쓰기 · getPrepayRows(미수금 계좌가 끼는 이체만)
 // MFH-ACCOUNTING-DB-V15 — 계좌 옵션에 kind(미수금 계좌 식별, patch120)
@@ -518,9 +519,26 @@ export async function patchInoutFieldsBulk(
       if (e2) return { ok: false, done: 0, error: `금액 수정 실패: ${e2.message}` }
     }
   }
-  if (row) {
+  // 사업 종류 지정(patch123)은 대분류 「사업」 항목 거래에만 — 나머지 칸을 먼저 고친 뒤(항목 변경 포함) 따로 적용한다. 해제('')는 전체에.
+  const bizSet = row && row.biz ? row.biz : null
+  if (row && bizSet) delete row.biz
+  if (row && Object.keys(row).length) {
     const { error } = await sb.from('acct_inout').update(row).in('id', ids)
     if (error) return { ok: false, done: 0, error: `수정 실패: ${error.message}` }
+  }
+  if (bizSet) {
+    const { data, error } = await sb.from('acct_inout').select('id, acct_items (category)').in('id', ids)
+    if (error) return { ok: false, done: 0, error: `사업 종류 수정 실패: ${error.message}` }
+    const bizIds = (data ?? [])
+      .filter((r) => {
+        const it = (Array.isArray(r.acct_items) ? r.acct_items[0] : r.acct_items) as { category: string | null } | null
+        return it?.category === BIZ_CATEGORY
+      })
+      .map((r) => r.id as string)
+    if (!bizIds.length) return { ok: false, done: 0, error: '선택한 거래에 대분류 「사업」 항목이 없습니다 — 사업 종류는 사업 항목에만 지정합니다' }
+    const { error: e2 } = await sb.from('acct_inout').update({ biz: bizSet }).in('id', bizIds)
+    if (e2) return { ok: false, done: 0, error: `사업 종류 수정 실패: ${e2.message}` }
+    if (!rate && !principal && !Object.keys(row ?? {}).length) return { ok: true, done: bizIds.length }
   }
   if (rate) {
     const { data, error } = await sb.from('acct_inout').select('id, currency, principal').in('id', ids)

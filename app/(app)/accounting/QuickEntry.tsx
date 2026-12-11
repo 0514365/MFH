@@ -1,5 +1,6 @@
 'use client'
-// MFH-QUICK-ENTRY-V11 — 사업 구분(biz, patch123): 대분류 「사업」 항목을 고르면 내역 아래에 사업 알약(필수)
+// MFH-QUICK-ENTRY-V12 — 사업 종류 먼저: 「사업」 탭을 누르면 탭 아래에 사업 종류 알약이 먼저 나오고, 고르기 전에는 항목 블록이 흐리다
+// MFH-QUICK-ENTRY-V11 — 사업 구분(biz, patch123): 대분류 「사업」 항목을 고르면 사업 알약(필수)
 // MFH-QUICK-ENTRY-V10 — 2027 토큰 승격: 지출/수입 면 리터럴 → b27-expense-soft / b27-income-soft
 // MFH-QUICK-ENTRY-V9 — 2027 실기 피드백: ③ 블록 탭 = 선택(남색 안쪽 테두리) · 내역+구매처 2행 오른쪽 「저장」 버튼(통합 높이)으로 저장(즉시 저장 폐지 — 내역 못 쓰고 넘어가는 실수 방지)
 //   · ① 이체/조정/상세 입력 글자 15px·500·남색
@@ -21,7 +22,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BIZ_LIST, bizOfItemName, isBizItem, activeOnly, entryAccounts, type AcctOption, type AcctOptions, type FxInfo, type InoutInput } from '@/lib/accounting-types'
+import { BIZ_CATEGORY, BIZ_LIST, bizOfItemName, isBizItem, activeOnly, entryAccounts, type AcctOption, type AcctOptions, type FxInfo, type InoutInput } from '@/lib/accounting-types'
 import { itemPastels, useShowCur } from '@/lib/acct-display'
 import { blockHalo } from '@/lib/palette'
 import { saveInout } from './actions'
@@ -198,10 +199,13 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
     const it = options.items[gubun].find((i) => i.id === itemId)
     return isBizItem(it) ? it! : null
   }, [options, gubun, itemId])
+  // 「사업」 탭(지출)에 있거나 사업 항목을 고른 상태 = 사업 종류를 고르는 중. 벗어나면 비운다.
+  const bizMode = !!bizItem || activeTab === BIZ_CATEGORY
+  const needBizFirst = activeTab === BIZ_CATEGORY && !biz
   useEffect(() => {
-    if (!bizItem) setBiz((b) => (b ? '' : b))
-    else setBiz((b) => b || bizOfItemName(bizItem.name))
-  }, [bizItem])
+    if (!bizMode) setBiz((b) => (b ? '' : b))
+    else if (bizItem) setBiz((b) => b || bizOfItemName(bizItem.name))
+  }, [bizMode, bizItem])
 
   // ---- 저장 ----
   async function save() {
@@ -441,7 +445,24 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
             </button>
           </div>
 
-          {bizItem && (
+          {useTabs && (
+            <div className="mx-6 mt-4 flex rounded-full bg-b27-card p-[3px]">
+              {groups.map(([c]) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCatTab(c)}
+                  aria-pressed={activeTab === c}
+                  className={`flex-1 rounded-full py-1.5 text-[13px] transition ${activeTab === c ? 'bg-b27-ink font-medium text-white' : 'text-b27-muted'}`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* 사업 종류 먼저 — 「사업」 탭(지출)이면 항목보다 먼저 고른다. 수입은 사업 항목을 고르면 이름으로 추천 */}
+          {bizMode && (
             <div className="mx-6 mt-4 flex items-center gap-2">
               <span className="font-num text-[12px] text-b27-muted">사업</span>
               {BIZ_LIST.map((b) => (
@@ -461,24 +482,8 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
             </div>
           )}
 
-          {useTabs && (
-            <div className="mx-6 mt-4 flex rounded-full bg-b27-card p-[3px]">
-              {groups.map(([c]) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCatTab(c)}
-                  aria-pressed={activeTab === c}
-                  className={`flex-1 rounded-full py-1.5 text-[13px] transition ${activeTab === c ? 'bg-b27-ink font-medium text-white' : 'text-b27-muted'}`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-
           {/* 항목 블록 — 3열, 흰 틈 3px, 이름만. 탭 = 선택(남색 안쪽 테두리), 저장은 위 버튼 */}
-          <div className="mt-4 grid grid-cols-3 gap-[3px] bg-b27-paper" style={{ gridAutoRows: '76px' }}>
+          <div className={`mt-4 grid grid-cols-3 gap-[3px] bg-b27-paper transition ${needBizFirst ? 'opacity-40' : ''}`} style={{ gridAutoRows: '76px' }}>
             {gridItems.map((it) => {
               const c = itemColor.get(it.id)
               const on = it.id === itemId
@@ -487,6 +492,7 @@ export default function QuickEntry({ options, fx, initialDate }: { options: Acct
                   key={it.id}
                   type="button"
                   onClick={() => {
+                    if (needBizFirst) return setErr('사업 종류를 먼저 고르세요')
                     setErr('')
                     setItemId(it.id)
                   }}

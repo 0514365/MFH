@@ -1,4 +1,5 @@
 'use client'
+// MFH-ACCOUNTING-TXLIST-V28 — 통합 수정에 「사업 종류 변경」(쿠키 · 한글강좌 · 문화수업 · 해제) — 사업 항목 거래에만 적용
 // MFH-ACCOUNTING-TXLIST-V27 — 사업 구분(biz, patch123) 표시: 데스크탑 항목 칸 대분류 옆 · 모바일 둘째 줄
 // MFH-ACCOUNTING-TXLIST-V26 — 필터 면 압축: 넓은 화면 2열 격자 · 기간 범위는 칩 옆(「전체 기간」 줄 제거) · 검색창 옆 「모두 해제 N」(목록 머리줄 「필터 초기화」 대체)
 // MFH-ACCOUNTING-TXLIST-V25 — 「카드 · 미상환」 필터 칩(unpaidCardRows: 최근 결제부터 카드 잔액만큼) · ?unpaid=1 딥링크 · 필터 기억 포함
@@ -51,7 +52,7 @@ import {
   type Period,
 } from './SearchFilters'
 import { itemPastels } from '@/lib/acct-display'
-import { activeOnly, entryAccounts, receivableAccount, summarizePrepayments, unpaidCardRows, PREPAY_STATUS_LABEL, type AcctOptions, type InoutRow, type InoutPatch } from '@/lib/accounting-types'
+import { BIZ_LIST, activeOnly, entryAccounts, receivableAccount, summarizePrepayments, unpaidCardRows, PREPAY_STATUS_LABEL, type AcctOptions, type InoutRow, type InoutPatch } from '@/lib/accounting-types'
 import { deleteInout, bulkDeleteInout, bulkPatchInout } from './actions'
 
 function fmtUsd(n: number | null): string {
@@ -200,6 +201,7 @@ export default function TransactionList({
   const [bulkDate, setBulkDate] = useState('')
   const [bulkName, setBulkName] = useState('')
   const [bulkVendor, setBulkVendor] = useState('')
+  const [bulkBiz, setBulkBiz] = useState('') // '' 변경 안 함 · '__clear__' 해제 · 사업 종류
   const [bulkRate, setBulkRate] = useState('')
   const [bulkSupporter, setBulkSupporter] = useState('') // '' 변경 안 함 · '__clear__' 해제 · id 연결
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -586,6 +588,7 @@ export default function TransactionList({
     if (bulkDate) patch.date = bulkDate
     if (bulkName.trim()) patch.name = bulkName.trim()
     if (bulkVendor.trim()) patch.vendor = bulkVendor.trim()
+    if (bulkBiz) patch.biz = bulkBiz === '__clear__' ? '' : bulkBiz
     const rateNum = Number(bulkRate.replace(/,/g, ''))
     if (bulkRate.trim()) {
       if (!(rateNum > 0)) {
@@ -609,6 +612,7 @@ export default function TransactionList({
       setBulkDate('')
       setBulkName('')
       setBulkVendor('')
+      setBulkBiz('')
       setBulkRate('')
       setBulkSupporter('')
       clearSel()
@@ -801,6 +805,18 @@ export default function TransactionList({
                   placeholder="변경 안 함"
                   className={`${ctl} min-w-[120px]`}
                 />
+              </div>
+              <div>
+                <label className="mb-0.5 block text-[10px] font-medium text-b27-muted">사업 종류 변경 (사업 항목만)</label>
+                <select value={bulkBiz} onChange={(e) => setBulkBiz(e.target.value)} className={`${ctl} min-w-[110px]`} aria-label="사업 종류 변경">
+                  <option value="">변경 안 함</option>
+                  {BIZ_LIST.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                  <option value="__clear__">해제</option>
+                </select>
               </div>
               <div>
                 <label className="mb-0.5 block text-[10px] font-medium text-b27-muted">환율 변경 (USD 제외)</label>
