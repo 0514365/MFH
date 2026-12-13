@@ -1,3 +1,4 @@
+// MFH-FICOHSA-SMS-V2 — Gmail 구매 알림 메일(source='gmail', patch125) 수집 · 출처쌍별 중복 창 · 1:1 대응 보강
 // MFH-FICOHSA-SMS-V1
 // Ficohsa 카드 거래 문자 → card_tx_inbox 수집 공용 모듈. Mac 수집기(scripts/ficohsa-collect.ts)와
 // iPhone 단축어 API(/api/accounting/sms-ingest)가 함께 쓴다. Supabase 클라이언트(service role/admin)를 인자로 받는 순수 모듈 —
@@ -5,13 +6,19 @@
 //   · 파싱: 'FICO: Transaccion TC xxxx*****NNNN por HNL|USD|KRW 1,234.56 en 상점, si no la reconoce …'
 //   · 추천: merchant_rules(상점 사전) 항목·적요·구매처 + 계좌(카드 끝자리 > 사전 > 통화 기본).
 //   · 중복: ① sms_key 동일(같은 출처 재수집) ② 다른 출처(mac↔shortcut)에 카드·금액·상점 같고 수신 ±5분인 행 — 1:1 대응.
+//     메일이 낀 쌍은 ±60분(메일·문자 시각이 8분까지 벌어진 실측 있음). 메일은 자동 승인 없이 항상 승인대기.
+//     직불 3070 은 메일만 온다 — 같은 결제 메일 2통(약 30초 간격)은 ±2분으로 합치고, 손으로 적은 장부 기록(같은 계좌·금액, 메일 당일 또는 전날)과 1:1 로 맞으면 제외.
 //   · 자동 승인(patch110): 상점 자동 켬 + 항목 보임 + 계좌 + HNL/USD + 금액 ≤ 그 상점 최근 승인 10건 평균×3 → 장부 저장.
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type SmsSource = 'mac' | 'shortcut'
+export type SmsSource = 'mac' | 'shortcut' | 'gmail'
 export const HN_TZ = 'America/Tegucigalpa'
 const FICO_RE = /^FICO: Transaccion TC xxxx\*+(\d{4}) por (HNL|USD|KRW) ([\d,]+\.\d{2}) en (.+?), si no la reconoce/
 const DUPE_WINDOW_MS = 5 * 60 * 1000
+const GMAIL_DUPE_WINDOW_MS = 60 * 60 * 1000
+const dupeWindow = (a: string, b: string) => (a === 'gmail' || b === 'gmail' ? GMAIL_DUPE_WINDOW_MS : DUPE_WINDOW_MS)
+export const DEBIT_CARD = '3070'
+export const DEBIT_PAIR_MS = 2 * 60 * 1000
 const AUTO_AVG_N = 10
 const AUTO_MAX_X = 3
 
@@ -37,7 +44,13 @@ export function parseFicohsaSms(text: string): ParsedSms | null {
 export const smsKey = (card: string, localDt: string, principal: number) =>
   `${card}-${localDt.replace(/[^\d]/g, '')}-${principal.toFixed(2)}`
 
-export type SmsInput = { text: string; smsAt: string /* ISO UTC */; localDt: string /* 'YYYY-MM-DD HH:MM:SS' 수신지 로컬 */ }
+export type SmsInput = {
+  text: string
+  smsAt: string // ISO UTC
+  localDt: string // 'YYYY-MM-DD HH:MM:SS' 수신지 로컬
+  parsed?: ParsedSms // 이미 해석된 거래(메일) — 있으면 text 를 파싱하지 않는다
+  key?: string // sms_key 직접 지정(메일 id) — 없으면 카드·시각·원금
+}
 
 type Rule = {
   id: string
@@ -98,7 +111,7 @@ export async function ingestSms(
   const res: IngestResult = { total: inputs.length, parsed: 0, unparsed: 0, withRule: 0, duplicates: 0, added: [], autoDone: 0, notes: [] }
   const parsed: { draft: InboxDraft; p: ParsedSms }[] = []
   for (const s of inputs) {
-    const p = parseFicohsaSms(s.text)
+    const p = s.parsed ?? parseFicohsaSms(s.text)
     if (!p) {
       res.unparsed++
       continue
@@ -107,7 +120,7 @@ export async function ingestSms(
       p,
       draft: {
         user_id: userId,
-        sms_key: smsKey(p.card, s.localDt, p.principal),
+        sms_key: s.key ?? smsKey(p.card, s.localDt, p.principal),
         sms_at: s.smsAt,
         card_last4: p.card,
         currency: p.currency,
@@ -149,17 +162,19 @@ export async function ingestSms(
 
   // 중복 판정 — 범위 안 기존 행을 한 번에 읽어 메모리에서 비교.
   const times = parsed.map((x) => Date.parse(x.draft.sms_at))
-  const from = new Date(Math.min(...times) - DUPE_WINDOW_MS).toISOString()
-  const to = new Date(Math.max(...times) + DUPE_WINDOW_MS).toISOString()
-  const { data: existing } = await sb
+  const from = new Date(Math.min(...times) - GMAIL_DUPE_WINDOW_MS).toISOString()
+  const to = new Date(Math.max(...times) + GMAIL_DUPE_WINDOW_MS).toISOString()
+  const { data: existing, error: exErr } = await sb
     .from('card_tx_inbox')
     .select('*')
     .gte('sms_at', from)
     .lte('sms_at', to)
+  if (exErr) throw new Error(`중복 조회 실패: ${exErr.message}`) // 못 읽으면 저장하지 않는다(이중 저장 방지)
   type Ex = { sms_key: string; sms_at: string; card_last4: string; principal: number; merchant: string; source?: string }
   const exRows = (existing ?? []) as Ex[]
   const keys = new Set(exRows.map((e) => e.sms_key))
   const used = new Set<Ex>() // 1:1 대응(같은 금액 2건이 실제로 있을 때)
+  const manual = opts.source === 'gmail' ? await loadManualDebit(sb, parsed.map((x) => x.draft)) : []
   const fresh: { draft: InboxDraft; p: ParsedSms }[] = []
   const dupeKeys = new Set<string>()
   for (const x of parsed) {
@@ -167,18 +182,41 @@ export async function ingestSms(
     let dupe = keys.has(d.sms_key)
     if (!dupe) {
       const t = Date.parse(d.sms_at)
-      const m = exRows.find(
+      const matches = exRows.filter(
         (e) =>
           !used.has(e) &&
           (e.source ?? 'mac') !== opts.source &&
           e.card_last4 === d.card_last4 &&
           Number(e.principal) === d.principal &&
           e.merchant === d.merchant &&
-          Math.abs(Date.parse(e.sms_at) - t) <= DUPE_WINDOW_MS,
+          Math.abs(Date.parse(e.sms_at) - t) <= dupeWindow(e.source ?? 'mac', opts.source),
       )
+      // 창이 넓으므로 시각이 가장 가까운 행과 짝짓는다
+      const m = matches.sort((a, b) => Math.abs(Date.parse(a.sms_at) - t) - Math.abs(Date.parse(b.sms_at) - t))[0]
       if (m) {
         used.add(m)
         dupe = true
+      }
+    }
+    if (!dupe && opts.source === 'gmail' && d.card_last4 === DEBIT_CARD) {
+      const t = Date.parse(d.sms_at)
+      dupe = exRows.some(
+        (e) =>
+          e.source === 'gmail' &&
+          e.card_last4 === d.card_last4 &&
+          Number(e.principal) === d.principal &&
+          e.merchant === d.merchant &&
+          Math.abs(Date.parse(e.sms_at) - t) <= DEBIT_PAIR_MS,
+      )
+      if (!dupe) {
+        // 메일이 결제보다 몇 시간 늦게(자정 넘어) 오기도 한다 → 당일·전날 기록, 이른 날짜부터 짝짓는다
+        const day = hnDate(d.sms_at)
+        const prev = hnDate(new Date(t - 86400_000).toISOString())
+        const i = manual.findIndex((m) => m.currency === d.currency && m.principal === d.principal && (m.date === day || m.date === prev))
+        if (i >= 0) {
+          manual.splice(i, 1)
+          dupe = true
+        }
       }
     }
     if (dupe) {
@@ -192,7 +230,7 @@ export async function ingestSms(
   const verdict = new Map<string, true | string>()
   for (const { draft: d } of parsed) {
     const rule = ruleOf.get(d.merchant)
-    if (rule?.auto_approve) verdict.set(d.sms_key, judgeAuto(d, rule, autoCtx))
+    if (opts.source !== 'gmail' && rule?.auto_approve) verdict.set(d.sms_key, judgeAuto(d, rule, autoCtx))
   }
 
   if (opts.dryRun) {
@@ -240,6 +278,25 @@ export async function ingestSms(
     })
   }
   return res
+}
+
+// 직불 계좌에 손으로 적은 지출·선지급(승인대기로 들어온 source='sms' 제외) — 메일 기간 하루 전부터, 날짜 오름차순.
+async function loadManualDebit(sb: SupabaseClient, drafts: InboxDraft[]): Promise<{ date: string; currency: string; principal: number }[]> {
+  const debit = drafts.filter((d) => d.card_last4 === DEBIT_CARD)
+  const accountId = debit[0]?.suggested_account_id
+  if (!accountId) return []
+  const times = debit.map((d) => Date.parse(d.sms_at))
+  const { data, error } = await sb
+    .from('acct_inout')
+    .select('date, currency, principal')
+    .eq('account_id', accountId)
+    .in('gubun', ['지출', '이체'])
+    .neq('source', 'sms')
+    .gte('date', hnDate(new Date(Math.min(...times) - 86400_000).toISOString()))
+    .lte('date', hnDate(new Date(Math.max(...times)).toISOString()))
+    .order('date')
+  if (error) throw new Error(`장부 조회 실패: ${error.message}`) // 못 읽으면 저장하지 않는다
+  return (data ?? []).map((r) => ({ date: r.date, currency: r.currency, principal: Number(r.principal) }))
 }
 
 // ===== 자동 승인 =====

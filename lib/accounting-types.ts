@@ -235,6 +235,7 @@ export type InboxRow = {
   currency: string
   principal: number
   merchant: string // 문자 상점명(원문, 16자 절단)
+  source: string // 수집 출처 mac · shortcut · gmail(patch125, 문자에 없던 거래)
   suggestedItemId: string | null
   suggestedName: string | null // 적요 추천
   suggestedVendor: string | null // 구매처 표시명 추천(학습) — 없으면 merchant

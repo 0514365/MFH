@@ -453,6 +453,7 @@ export default function InboxView({
                       <span className="block truncate text-[14px] text-b27-ink">{title}</span>
                       <span className="block truncate font-num text-[11px] text-b27-muted">
                         {fmtWhen(r.smsAt)} · 카드 {r.cardLast4}
+                        {r.source === 'gmail' && ' · 메일'}
                         {showSms && ` · 문자 ${r.merchant}`}
                       </span>
                       {!r.suggestedItemId && (

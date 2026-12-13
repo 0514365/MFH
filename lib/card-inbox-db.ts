@@ -21,7 +21,7 @@ export async function getInboxPending(): Promise<InboxRow[] | null> {
     sb
       .from('card_tx_inbox')
       .select(
-        'id, sms_key, sms_at, card_last4, currency, principal, merchant, suggested_item_id, suggested_name, suggested_vendor, suggested_account_id',
+        'id, sms_key, sms_at, card_last4, currency, principal, merchant, source, suggested_item_id, suggested_name, suggested_vendor, suggested_account_id',
       )
       .eq('status', 'pending')
       .order('sms_at', { ascending: false }),
@@ -40,6 +40,7 @@ export async function getInboxPending(): Promise<InboxRow[] | null> {
       currency: r.currency,
       principal: Number(r.principal),
       merchant: r.merchant,
+      source: r.source ?? 'mac',
       suggestedItemId: rule?.item_id ?? r.suggested_item_id,
       suggestedName: rule ? rule.name : r.suggested_name,
       suggestedVendor: rule ? rule.vendor : (r.suggested_vendor ?? null),
