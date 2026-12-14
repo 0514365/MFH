@@ -1,3 +1,4 @@
+// MFH-QT-PULL-V2 — 성서유니온 직접 접속 실패 시 Vercel(/api/qt/source) 경유
 // MFH-QT-PULL-V1
 // 일일 QT "작업지시서"(Markdown)를 stdout 출력.
 //   · 성서유니온 매일성경 Ajax 에서 그날(localToday) 본문 메타(책·장절·찬송)와 개역개정 본문을 직접 가져온다.
@@ -11,10 +12,8 @@
 // ⚠ repo 루트에서 실행(.env.local 경로가 process.cwd() 기준).
 import { loadEnv, createServiceClient } from './_shared'
 import { MISSION_BACKGROUND, PRAYER_GUARDRAILS, TONE_GUIDE } from '@/lib/insightPrompt'
+import { fetchQtSource, type QtSource } from '@/lib/qtSource'
 
-const SUM_BASE = 'https://sum.su.or.kr:8888/Ajax/Bible'
-const QT_TY = 'QT1' // 매일성경
-const KRV_VER_CD = 1001 // 개역개정
 const SOURCE_URL = 'https://sum.su.or.kr:8888/bible/today'
 
 function ymd(d: Date): string {
@@ -33,26 +32,24 @@ function clip(s: string | null | undefined, n: number): string {
   return t.length > n ? t.slice(0, n) + '…' : t
 }
 
-// 성서유니온 Ajax(POST JSON) 호출. 20s 타임아웃.
-async function sumPost<T>(path: string, baseDe: string): Promise<T> {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 20000)
+// 본문 조회 — 성서유니온 직접 → 실패 시 Vercel 경유(.env.local 의 MFH_APP_URL + CRON_SECRET). null = 그날 본문 없음.
+async function loadSource(env: Record<string, string>, date: string): Promise<{ source: QtSource | null; via: string }> {
   try {
-    const res = await fetch(`${SUM_BASE}/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-      body: JSON.stringify({ qt_ty: QT_TY, Base_de: baseDe }),
-      signal: ctrl.signal,
-    })
-    if (!res.ok) throw new Error(`${path} HTTP ${res.status}`)
-    return (await res.json()) as T
-  } finally {
-    clearTimeout(timer)
+    return { source: await fetchQtSource(date), via: '직접' }
+  } catch (e) {
+    console.error(`[qt-pull] 성서유니온 직접 접속 실패(${date}): ${(e as Error).message} → Vercel 경유 시도`)
   }
+  if (!env.MFH_APP_URL || !env.CRON_SECRET) throw new Error('.env.local 에 MFH_APP_URL / CRON_SECRET 이 없어 Vercel 경유 불가')
+  const res = await fetch(`${env.MFH_APP_URL.replace(/\/$/, '')}/api/qt/source?date=${date}`, {
+    headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
+    signal: AbortSignal.timeout(40000),
+  })
+  const body = (await res.json().catch(() => null)) as (QtSource & { error?: string }) | null
+  if (res.status === 404 && body?.error === 'no passage') return { source: null, via: 'Vercel' }
+  if (!res.ok || !body?.verses) throw new Error(`Vercel 경유 HTTP ${res.status}${body?.error ? ` (${body.error})` : ''}`)
+  return { source: body, via: 'Vercel' }
 }
 
-type MatterDetail = { Bible_name?: string; Bible_chapter?: string; Qt_sj?: string }
-type BibleVerse = { Chapter?: number; Verse?: number; Bible_Cn?: string; Ver_Cd?: number }
 type JournalRow = {
   entry_date: string
   category: string | null
@@ -77,40 +74,26 @@ async function main() {
   const daysIdx = process.argv.indexOf('--days')
   const days = daysIdx >= 0 && Number(process.argv[daysIdx + 1]) > 0 ? Math.floor(Number(process.argv[daysIdx + 1])) : 21
 
-  const sb = createServiceClient(loadEnv())
+  const env = loadEnv()
+  const sb = createServiceClient(env)
 
-  // 1) 본문 메타(책·장절 + 매일성경 제목). 성서유니온의 묵상 해설(Qt_Brf/Qt_a2)은 저작권이라 가져오지 않는다.
-  let book = '', bookEn = '', chapter = '', title = ''
+  // 1) 본문 메타(책·장절·매일성경 제목) + 개역개정 절 배열(핵심절 인용·묵상용, 저장은 핵심절 1개만).
+  let loaded: Awaited<ReturnType<typeof loadSource>>
   try {
-    const md = await sumPost<MatterDetail>('BodyMatterDetail', qtDate)
-    const name = (md.Bible_name ?? '').trim()
-    const m = name.match(/^(.+?)\s*\((.+?)\)\s*$/)
-    if (m) { book = m[1].trim(); bookEn = m[2].trim() } else { book = name }
-    chapter = (md.Bible_chapter ?? '').replace(/\s+/g, ' ').trim()
-    title = (md.Qt_sj ?? '').trim()
-  } catch (e) {
-    console.error(`[qt-pull] 본문 메타 조회 실패(${qtDate}): ${(e as Error).message}`)
-    process.exit(1)
-  }
-
-  // 2) 개역개정 본문 절 배열 — 핵심절 정확 인용·묵상용(저장은 핵심절 1개만).
-  let passageText = ''
-  try {
-    const verses = await sumPost<BibleVerse[]>('BodyBible', qtDate)
-    passageText = (Array.isArray(verses) ? verses : [])
-      .filter((v) => !v.Ver_Cd || v.Ver_Cd === KRV_VER_CD)
-      .map((v) => `${v.Chapter ?? ''}:${v.Verse ?? ''} ${(v.Bible_Cn ?? '').trim()}`)
-      .join('\n')
+    loaded = await loadSource(env, qtDate)
   } catch (e) {
     console.error(`[qt-pull] 본문 조회 실패(${qtDate}): ${(e as Error).message}`)
     process.exit(1)
   }
-  if (!book || !chapter || !passageText) {
+  const { source, via } = loaded
+  if (!source) {
     console.error(`[qt-pull] 본문이 비었습니다(${qtDate}). 성서유니온에 해당 날짜 매일성경이 없을 수 있습니다.`)
     process.exit(1)
   }
+  const { book, bookEn, chapter, title } = source
+  const passageText = source.verses.map((v) => `${v.chapter}:${v.verse} ${v.text}`).join('\n')
 
-  // 3) 접목 재료 — 최근 일지·프로젝트·할일(부부 공동, RLS 우회 service role).
+  // 2) 접목 재료 — 최근 일지·프로젝트·할일(부부 공동, RLS 우회 service role).
   const since = daysAgo(days)
   const { data: journals } = await sb
     .from('journal_entries')
@@ -214,7 +197,7 @@ async function main() {
 
   process.stdout.write(guide + '\n')
   console.error(
-    `[qt-pull] ${qtDate} · ${book} ${chapter} · ${title || '제목 없음'} · 일지 ${journals?.length ?? 0} · 프로젝트 ${projects?.length ?? 0} · 할일 ${tasks?.length ?? 0} → stdout`,
+    `[qt-pull] ${qtDate} · ${book} ${chapter} · ${title || '제목 없음'} · 일지 ${journals?.length ?? 0} · 프로젝트 ${projects?.length ?? 0} · 할일 ${tasks?.length ?? 0} · 본문 ${via} → stdout`,
   )
 }
 
