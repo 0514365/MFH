@@ -1,3 +1,4 @@
+// MFH-QT-PULL-V3 — Vercel 경유도 실패하면 7분 간격으로 최대 5번 재시도(최장 약 37분)
 // MFH-QT-PULL-V2 — 성서유니온 직접 접속 실패 시 Vercel(/api/qt/source) 경유
 // MFH-QT-PULL-V1
 // 일일 QT "작업지시서"(Markdown)를 stdout 출력.
@@ -9,6 +10,7 @@
 // 사용:  npx tsx scripts/qt-pull.ts                 (오늘 = 로컬 타임존)
 //        npx tsx scripts/qt-pull.ts --date 2026-06-13
 //        npx tsx scripts/qt-pull.ts --days 30       (접목용 일지·사역 회수 기간, 기본 21)
+//        npx tsx scripts/qt-pull.ts --retries 0      (재시도 없이 한 번만, 기본 5) · --retry-wait 420 (간격 초, 기본 420)
 // ⚠ repo 루트에서 실행(.env.local 경로가 process.cwd() 기준).
 import { loadEnv, createServiceClient } from './_shared'
 import { MISSION_BACKGROUND, PRAYER_GUARDRAILS, TONE_GUIDE } from '@/lib/insightPrompt'
@@ -32,22 +34,51 @@ function clip(s: string | null | undefined, n: number): string {
   return t.length > n ? t.slice(0, n) + '…' : t
 }
 
-// 본문 조회 — 성서유니온 직접 → 실패 시 Vercel 경유(.env.local 의 MFH_APP_URL + CRON_SECRET). null = 그날 본문 없음.
-async function loadSource(env: Record<string, string>, date: string): Promise<{ source: QtSource | null; via: string }> {
-  try {
-    return { source: await fetchQtSource(date), via: '직접' }
-  } catch (e) {
-    console.error(`[qt-pull] 성서유니온 직접 접속 실패(${date}): ${(e as Error).message} → Vercel 경유 시도`)
-  }
-  if (!env.MFH_APP_URL || !env.CRON_SECRET) throw new Error('.env.local 에 MFH_APP_URL / CRON_SECRET 이 없어 Vercel 경유 불가')
+// 재시도해도 결과가 같은 실패(설정 누락·인증·경로 오류).
+class FatalError extends Error {}
+
+// Vercel 경유 1회(.env.local 의 MFH_APP_URL + CRON_SECRET). null = 그날 본문 없음(휴간).
+async function fetchViaVercel(env: Record<string, string>, date: string): Promise<QtSource | null> {
+  if (!env.MFH_APP_URL || !env.CRON_SECRET) throw new FatalError('.env.local 에 MFH_APP_URL / CRON_SECRET 이 없어 Vercel 경유 불가')
   const res = await fetch(`${env.MFH_APP_URL.replace(/\/$/, '')}/api/qt/source?date=${date}`, {
     headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
     signal: AbortSignal.timeout(40000),
   })
   const body = (await res.json().catch(() => null)) as (QtSource & { error?: string }) | null
-  if (res.status === 404 && body?.error === 'no passage') return { source: null, via: 'Vercel' }
-  if (!res.ok || !body?.verses) throw new Error(`Vercel 경유 HTTP ${res.status}${body?.error ? ` (${body.error})` : ''}`)
-  return { source: body, via: 'Vercel' }
+  if (res.status === 404 && body?.error === 'no passage') return null
+  if (res.ok && body?.verses) return body
+  const msg = `Vercel 경유 HTTP ${res.status}${body?.error ? ` (${body.error})` : ''}`
+  throw res.status >= 400 && res.status < 500 ? new FatalError(msg) : new Error(msg)
+}
+
+// 본문 조회 — 성서유니온 직접 → 실패 시 Vercel 경유 → 실패 시 간격을 두고 Vercel 재시도.
+async function loadSource(
+  env: Record<string, string>,
+  date: string,
+  retries: number,
+  waitSec: number,
+): Promise<{ source: QtSource | null; via: string }> {
+  try {
+    return { source: await fetchQtSource(date), via: '직접' }
+  } catch (e) {
+    console.error(`[qt-pull] 성서유니온 직접 접속 실패(${date}): ${(e as Error).message} → Vercel 경유 시도`)
+  }
+  for (let i = 0; ; i++) {
+    try {
+      return { source: await fetchViaVercel(env, date), via: i === 0 ? 'Vercel' : `Vercel(재시도 ${i})` }
+    } catch (e) {
+      if (e instanceof FatalError || i >= retries) throw e
+      console.error(`[qt-pull] ${(e as Error).message} → ${waitSec}초 뒤 재시도 ${i + 1}/${retries}`)
+      await new Promise((r) => setTimeout(r, waitSec * 1000))
+    }
+  }
+}
+
+// 0 이상 정수 인자(없거나 잘못되면 기본값).
+function intArg(name: string, fallback: number): number {
+  const i = process.argv.indexOf(name)
+  const v = i >= 0 ? process.argv[i + 1] : undefined
+  return v !== undefined && /^\d+$/.test(v) ? Number(v) : fallback
 }
 
 type JournalRow = {
@@ -80,7 +111,7 @@ async function main() {
   // 1) 본문 메타(책·장절·매일성경 제목) + 개역개정 절 배열(핵심절 인용·묵상용, 저장은 핵심절 1개만).
   let loaded: Awaited<ReturnType<typeof loadSource>>
   try {
-    loaded = await loadSource(env, qtDate)
+    loaded = await loadSource(env, qtDate, intArg('--retries', 5), intArg('--retry-wait', 420))
   } catch (e) {
     console.error(`[qt-pull] 본문 조회 실패(${qtDate}): ${(e as Error).message}`)
     process.exit(1)
