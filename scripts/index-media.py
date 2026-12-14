@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# MFH-INDEX-MEDIA-V1
+# MFH-INDEX-MEDIA-V2
 """영상 클립·음성 메모를 media/raw/YYYY/MM/ 로 정리하고 media/index.md 를 만든다.
 
 사용:
@@ -10,7 +10,9 @@
   python3 scripts/index-media.py --since 2026-11-01 --until 2026-12-31   # 기간만 표로 출력(collector 용)
 
 파일명 규약: YYYY-MM-DD-HHMM-<원본이름>.<ext>  (슬러그는 우진이 Finder 에서 원본이름 자리에 바꿔 써도 됨 — 날짜 머리만 유지)
-촬영일 = ffprobe creation_time(없으면 파일 수정시각). 길이·가로세로 = ffprobe.
+영상 캡션 = media/captions.json {파일명: 캡션} — 색인을 다시 만들어도 보존된다. 파일명의 날짜는 도착(내보내기) 시각이라
+실제 촬영일(com.apple.quicktime.creationdate)은 "촬영일" 열에 따로 적는다.
+촬영일(파일명) = ffprobe creation_time(없으면 파일 수정시각). 길이·가로세로 = ffprobe.
 """
 import argparse, json, os, re, shutil, subprocess, sys
 from datetime import datetime, timezone
@@ -19,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "media", "raw")
 INBOX = os.path.join(ROOT, "media", "inbox")
 INDEX = os.path.join(ROOT, "media", "index.md")
+CAPTIONS = os.path.join(ROOT, "media", "captions.json")
 VIDEO_EXT = {".mov", ".mp4", ".m4v"}
 AUDIO_EXT = {".m4a", ".mp3", ".wav", ".aac"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})-(\d{4})-")
@@ -54,7 +57,8 @@ def probe(path):
             taken = None
     if taken is None:
         taken = datetime.fromtimestamp(os.path.getmtime(path)).astimezone()
-    return {"dur": dur, "w": w, "h": h, "taken": taken}
+    shot = (fmt.get("tags", {}).get("com.apple.quicktime.creationdate") or "")[:10]
+    return {"dur": dur, "w": w, "h": h, "taken": taken, "shot": shot}
 
 
 def orientation(w, h):
@@ -94,7 +98,15 @@ def sort_into_raw(src, dry):
     print(f"{'옮길' if dry else '옮긴'} 파일 {moved}개")
 
 
+def load_captions():
+    if not os.path.exists(CAPTIONS):
+        return {}
+    with open(CAPTIONS, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def scan():
+    captions = load_captions()
     rows = []
     for dirpath, _, files in os.walk(RAW):
         for name in files:
@@ -112,6 +124,7 @@ def scan():
                 "kind": "음성" if ext in AUDIO_EXT else orientation(info["w"], info["h"]),
                 "dur": info["dur"], "px": f"{info['w']}×{info['h']}" if info["w"] else "",
                 "mb": os.path.getsize(path) / 1e6,
+                "shot": info["shot"], "caption": captions.get(name, "").replace("|", "/"),
             })
     rows.sort(key=lambda r: (r["date"], r["name"]))
     return rows
@@ -129,8 +142,8 @@ def render(rows, since=None, until=None):
     for r in rows:
         if r["date"] != cur:
             cur = r["date"]
-            lines += ["", f"## {cur}", "", "| 파일 | 종류 | 길이 | 해상도 | MB |", "|---|---|---|---|---|"]
-        lines.append(f"| `{r['rel']}` | {r['kind']} | {fmt_dur(r['dur'])} | {r['px']} | {r['mb']:.0f} |")
+            lines += ["", f"## {cur}", "", "| 파일 | 종류 | 길이 | 해상도 | MB | 촬영일 | 내용 |", "|---|---|---|---|---|---|---|"]
+        lines.append(f"| `{r['rel']}` | {r['kind']} | {fmt_dur(r['dur'])} | {r['px']} | {r['mb']:.0f} | {r['shot']} | {r['caption']} |")
     return "\n".join(lines) + "\n"
 
 
