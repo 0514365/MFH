@@ -1,4 +1,4 @@
-// MFH-REMOTION-SCENES-V5 · V5: theme 'cream'(크림·마룬, 주일학교 Canva 시안1 2026-11-30) · 밝은 테마 사진은 페이드 위쪽 영역에만 · 마무리 QR · V4: theme 'light'(밝은 미니멀 — 흰 페이드·남색 굵은 고딕 자막·컬러 로고, Canva 시안 확정 2026-11-30) · 표지·사진·클립·마무리 장면 + 어절 단위 자막. 안전영역: 위 200px · 아래 360px.
+// MFH-REMOTION-SCENES-V6 · V6: 테마 wine·navy(선·점 색 --mfh-line) · V5: theme 'cream'(크림·마룬, 주일학교 Canva 시안1 2026-11-30) · 밝은 테마 사진은 페이드 위쪽 영역에만 · 마무리 QR · V4: theme 'light'(밝은 미니멀 — 흰 페이드·남색 굵은 고딕 자막·컬러 로고, Canva 시안 확정 2026-11-30) · 표지·사진·클립·마무리 장면 + 어절 단위 자막. 안전영역: 위 200px · 아래 360px.
 // V3: fit 'letterbox' — 가로 사진·영상을 원본 비율로 가운데 두고, 위 레터박스에 프로그램 제목(label)·아래 레터박스에 자막
 import React from 'react'
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
@@ -9,8 +9,8 @@ import { subsetsForText } from './fonts'
 import { colors, frames, type Motion, type Theme, type Variant } from './types'
 
 export const ThemeCtx = React.createContext<Theme | undefined>(undefined)
-// 'light'(흰·남색) · 'cream'(크림·마룬)은 같은 밝은 레이아웃 — 색은 Reel 이 정한 CSS 변수(--mfh-bg · --mfh-ink)
-const useLight = () => { const t = React.useContext(ThemeCtx); return t === 'light' || t === 'cream' }
+// 테마가 있으면 모두 같은 레이아웃 — 색은 types.ts THEMES → Reel 이 정한 CSS 변수(--mfh-bg · --mfh-ink · --mfh-line)
+const useLight = () => React.useContext(ThemeCtx) !== undefined
 
 // 한글 폰트는 유니코드 범위별 번호 서브셋이다 — 이번 렌더에 쓰인 글자의 구간만 받는다(fonts.ts).
 const myeongjo = loadMyeongjo('normal', { weights: ['800'], subsets: subsetsForText(infoMyeongjo().unicodeRanges) }).fontFamily
@@ -96,8 +96,8 @@ const LightFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 // 밝은 테마의 마룬 짧은 선 + 점(표지·자막 공통 장식)
 const LineDot: React.FC<{ width?: number; center?: boolean }> = ({ width = 96, center }) => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start' }}>
-    <div style={{ width, height: 3, background: colors.brand }} />
-    <div style={{ width: 10, height: 10, borderRadius: 5, background: colors.brand, marginLeft: -2 }} />
+    <div style={{ width, height: 3, background: 'var(--mfh-line)' }} />
+    <div style={{ width: 10, height: 10, borderRadius: 5, background: 'var(--mfh-line)', marginLeft: -2 }} />
   </div>
 )
 
@@ -131,7 +131,7 @@ const Caption: React.FC<{ label?: string; text: string; bottom?: number; variant
                 const a = spring({ frame: f - CAP_DELAY - 4 - wordIndex++ * WORD_STAGGER, fps, config: { damping: 200, stiffness: 160 } })
                 return (
                   <span key={wi} style={{ display: 'inline-block', marginRight: '0.28em', opacity: a, transform: `translateY(${(1 - a) * 14}px)`,
-                    color: em ? colors.brand : 'var(--mfh-ink)' }}>{t}</span>
+                    color: em ? 'var(--mfh-line)' : 'var(--mfh-ink)' }}>{t}</span>
                 )
               })}
             </div>
@@ -238,13 +238,13 @@ export const Cover: React.FC<{ photo: string; date_label: string; label: string;
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 160, background: 'linear-gradient(to top, var(--mfh-bg), transparent)' }} />
         </div>
         <div style={{ position: 'absolute', left: 96, right: 96, top: wide ? 1060 : 1130, opacity: a, transform: `translateY(${(1 - a) * 40}px)` }}>
-          <div style={{ fontFamily: montserrat, fontWeight: 600, fontSize: 34, color: 'var(--mfh-ink)', marginBottom: 18 }}>{p.date_label}</div>
+          <div style={{ fontFamily: `${montserrat}, ${body}`, fontWeight: 600, fontSize: 34, color: 'var(--mfh-ink)', marginBottom: 18 }}>{p.date_label}</div>
           <LineDot width={110} />
           <div style={{ fontFamily: body, fontWeight: 800, fontSize: 92, lineHeight: 1.3, color: 'var(--mfh-ink)', marginTop: 44, wordBreak: 'keep-all' }}>
             {p.title.split(/<br\s*\/?>/i).map((line, i) => <div key={i}>{line}</div>)}
           </div>
         </div>
-        <div style={{ position: 'absolute', left: 96, right: 96, bottom: 380, opacity: a }}>
+        <div style={{ position: 'absolute', left: 96, right: 96, bottom: wide ? 380 : 290, opacity: a }}>
           <LineDot width={150} />
           <div style={{ marginTop: 26, textAlign: 'center', fontFamily: montserrat, fontWeight: 600, fontSize: 28, color: 'var(--mfh-ink)' }}>Mission for Honduras</div>
         </div>

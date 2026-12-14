@@ -1,4 +1,4 @@
-// MFH-REMOTION-REEL-V3 · V3: theme 'light' → ThemeCtx 로 장면에 전달 · 장면 배열 → TransitionSeries. 전환 순환: 슬라이드업 → 페이드 → 와이프 → 페이드. variant letter 는 페이드만.
+// MFH-REMOTION-REEL-V4 · V4: 테마 색은 types.ts THEMES 에서 · V3: theme 'light' → ThemeCtx 로 장면에 전달 · 장면 배열 → TransitionSeries. 전환 순환: 슬라이드업 → 페이드 → 와이프 → 페이드. variant letter 는 페이드만.
 import React from 'react'
 import { AbsoluteFill } from 'remotion'
 import { TransitionSeries, linearTiming, type TransitionPresentation } from '@remotion/transitions'
@@ -6,7 +6,7 @@ import { fade } from '@remotion/transitions/fade'
 import { slide } from '@remotion/transitions/slide'
 import { wipe } from '@remotion/transitions/wipe'
 import { Cover, Clip, End, Photo, ThemeCtx } from './scenes'
-import { XFADE_FRAMES, colors, frames, type ReelProps, type Scene, type Motion, type Variant } from './types'
+import { THEMES, XFADE_FRAMES, colors, frames, type ReelProps, type Scene, type Motion, type Variant } from './types'
 
 const MOTIONS: Motion[] = ['in', 'out', 'right', 'left']
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,7 +49,7 @@ export const Reel: React.FC<ReelProps> = ({ scenes, variant, theme }) => {
   return (
     <ThemeCtx.Provider value={theme}>
       <AbsoluteFill style={{ backgroundColor: theme ? 'var(--mfh-bg)' : colors.charcoal,
-        ...(theme ? { ['--mfh-bg' as string]: theme === 'cream' ? '#F7F1E8' : '#fff', ['--mfh-ink' as string]: theme === 'cream' ? colors.brand : colors.navy } : {}) } as React.CSSProperties}>
+        ...(theme ? { ['--mfh-bg' as string]: THEMES[theme].bg, ['--mfh-ink' as string]: THEMES[theme].ink, ['--mfh-line' as string]: THEMES[theme].line } : {}) } as React.CSSProperties}>
         <TransitionSeries>{items}</TransitionSeries>
       </AbsoluteFill>
     </ThemeCtx.Provider>

@@ -1,4 +1,4 @@
-// MFH-REMOTION-TYPES-V5 · V5: theme 'light'(밝은 미니멀) · V4: fit 'letterbox'(가로 사진·영상 원본 비율 + 위 제목·아래 자막) · make-reel.ts 가 넘기는 장면 JSON 계약. 자산 경로는 --public-dir 기준 상대경로(staticFile).
+// MFH-REMOTION-TYPES-V6 · V6: 테마 색표 THEMES(wine·navy 추가) · V5: theme 'light'(밝은 미니멀) · V4: fit 'letterbox'(가로 사진·영상 원본 비율 + 위 제목·아래 자막) · make-reel.ts 가 넘기는 장면 JSON 계약. 자산 경로는 --public-dir 기준 상대경로(staticFile).
 export const FPS = 30
 export const W = 1080
 export const H = 1920
@@ -18,7 +18,15 @@ export type Scene =
   | { kind: 'clip'; dur: number; clip: string; start?: number; motion?: Motion; zoom?: number; focus?: string; audio?: number; audio_src?: string; audio_start?: number; label?: string; caption: string; fit?: 'letterbox' }
   | { kind: 'end'; dur: number; end_line: string; logo: string; title?: string; hide_url?: boolean; qr?: string }
 
-export type Theme = 'light' | 'cream'
+export type Theme = 'light' | 'cream' | 'wine' | 'navy'
+
+// 테마 색표: bg 바탕 · ink 글자 · line 선과 점·강조. 레이아웃은 모두 같다(사진 위, 자막은 바탕색 위).
+export const THEMES: Record<Theme, { bg: string; ink: string; line: string }> = {
+  light: { bg: '#fff', ink: '#1F2A44', line: '#661F20' },
+  cream: { bg: '#F7F1E8', ink: '#661F20', line: '#661F20' },
+  wine: { bg: '#661F20', ink: '#F7F1E8', line: '#D9B25F' }, // 성탄·연말
+  navy: { bg: '#1F2A44', ink: '#F7F1E8', line: '#D9B99B' }, // 기도·저녁 예배
+}
 
 export type ReelProps = { scenes: Scene[]; variant?: Variant; theme?: Theme }
 

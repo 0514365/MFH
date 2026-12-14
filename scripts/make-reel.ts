@@ -24,7 +24,7 @@ type Scene = { photo?: string; clip?: string; start?: number; audio?: number; la
 type Reel = {
   title?: string; label?: string; date_label?: string; cover_photo?: string
   scenes?: Scene[]; end_line?: string
-  durations?: { cover?: number; scene?: number; end?: number }; cover_fit?: 'contain'; end_title?: string; hide_url?: boolean; out_name?: string; variant?: 'letter'; theme?: 'light' | 'cream'; end_qr?: string; volume?: number; story?: string
+  durations?: { cover?: number; scene?: number; end?: number }; cover_fit?: 'contain'; end_title?: string; hide_url?: boolean; out_name?: string; variant?: 'letter'; theme?: 'light' | 'cream' | 'wine' | 'navy'; end_qr?: string; volume?: number; story?: string
 }
 type Result = { week_start?: string; reel?: Reel | null }
 
@@ -145,7 +145,7 @@ async function main() {
         ...(s.motion ? { motion: s.motion } : {}), ...(s.fit ? { fit: s.fit } : {}), ...(s.position ? { position: s.position } : {}), ...(s.zoom ? { zoom: s.zoom } : {}), ...(s.focus ? { focus: s.focus } : {}) })
     }
   }
-  scenes.push({ kind: 'end', dur: endDur, end_line: reel.end_line || '', logo: reel.theme ? 'logo-primary.png' : 'logo-white.png',
+  scenes.push({ kind: 'end', dur: endDur, end_line: reel.end_line || '', logo: reel.theme === 'light' || reel.theme === 'cream' ? 'logo-primary.png' : 'logo-white.png',
     ...(reel.end_title ? { title: reel.end_title } : {}), ...(reel.hide_url ? { hide_url: true } : {}), ...(reel.end_qr ? { qr: 'qr.png' } : {}) })
 
   const propsPath = join(outDir, 'reel.props.json')
