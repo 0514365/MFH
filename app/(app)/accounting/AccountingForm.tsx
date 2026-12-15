@@ -1,4 +1,5 @@
 'use client'
+// MFH-ACCOUNTING-FORM-V20 — 달러로 낸 선지급은 입금 금액(HNL) 선택 입력: 비우면 to_principal = null, 미수금은 USD 금액으로 남는다(카드 승인대기 선지급과 동일)
 // MFH-ACCOUNTING-FORM-V19 — 사업 종류 먼저: 항목 콤보에서 대분류 「사업」을 사업 종류별 묶음(사업 · 쿠키 / 한글강좌 / 문화수업)으로 나눠, 묶음을 고른 뒤 항목을 고른다(값 = 항목|사업). 별도 「사업」 콤보 제거
 // MFH-ACCOUNTING-FORM-V18 — 사업 구분(biz, patch123): 항목의 대분류가 「사업」이면 사업 구분 필수 · 수입 항목 이름으로 추천
 // MFH-ACCOUNTING-FORM-V17 — 선지급에도 구매처 입력(어디서 대신 결제했는지) — 일반 이체·회수·조정은 그대로 없음
@@ -192,6 +193,7 @@ export default function AccountingForm({
   const fromCur = isTransfer ? curOfAcct(accountId) : null
   const toCur = isTransfer ? curOfAcct(toAccountId) : null
   const crossFx = isTransfer && !legacy && !!fromCur && !!toCur && fromCur !== toCur // 통화가 다른 이체
+  const toPrincipalOptional = crossFx && isPrepay && fromCur === 'USD' // 달러 선지급 — 현지통화 환산 없이 USD 로 기록 가능
   const autoFx = !usd && !legacy ? fxOf(currency) : null
   const effRate = usd ? 1 : legacy ? Number(rate) : (autoFx?.rate ?? Number(DEFAULT_RATE[currency]))
   const amountUsd = useMemo(() => {
@@ -393,7 +395,7 @@ export default function AccountingForm({
     if (isAdjust && !accountId) return setErr('조정할 계좌를 선택하세요')
     if (isAdjust ? !principal || Number(principal) === 0 : !principal || Number(principal) <= 0) return setErr('금액을 입력하세요')
     if (legacy && !usd && (!rate || Number(rate) <= 0)) return setErr('환율을 입력하세요')
-    if (crossFx && !(Number(toPrincipal) > 0)) return setErr(`입금 금액(${toCur})을 입력하세요`)
+    if (crossFx && !toPrincipalOptional && !(Number(toPrincipal) > 0)) return setErr(`입금 금액(${toCur})을 입력하세요`)
     const payload = {
       gubun,
       date,
@@ -407,7 +409,7 @@ export default function AccountingForm({
       amountUsd: Math.round(amountUsd * 100) / 100,
       accountId: accountId || null,
       toAccountId: isTransfer ? toAccountId || null : null,
-      toPrincipal: crossFx ? Number(toPrincipal) : null,
+      toPrincipal: crossFx ? Number(toPrincipal) || null : null,
       settlesInoutId: isCollect ? settlesIds[0] || null : null,
       supporterId: noItem ? null : supporterId || null,
       receiptPath,
@@ -720,13 +722,13 @@ export default function AccountingForm({
           {/* 환율 — 2026-09~ 자동(공시·마감, 표시만) · 통화가 다른 이체는 입금 금액 · 2026-08 이전 거래 수정만 입력 */}
           {crossFx ? (
             <div className="@2xl:w-[120px] @2xl:shrink-0">
-              <label className={labelCls}>입금 금액 ({toCur})</label>
+              <label className={labelCls}>입금 금액 ({toCur}{toPrincipalOptional ? ' · 선택' : ''})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={withCommas(toPrincipal)}
                 onChange={(e) => setToPrincipal(cleanNumeric(e.target.value))}
-                placeholder="실제 들어온 금액"
+                placeholder={toPrincipalOptional ? '비워도 됨' : '실제 들어온 금액'}
                 className={`${inp} text-right`}
               />
             </div>
